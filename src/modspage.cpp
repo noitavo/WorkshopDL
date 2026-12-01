@@ -122,8 +122,8 @@ ModsPage::ModsPage(Engine &downloadEngine, ItemModel &queueModel, ItemModel &lib
             storeResults = games;
             searching = false;
             for (const auto &game : games)
-                if (knownGameName(game.id).isEmpty() && !hasProfile(game.id))
-                    rememberGame(game.id, game.name, game.image);
+                if (!pendingWorkshopLookups.contains(game.id))
+                    workshopLookups.remove(game.id);
             rebuildGames();
         });
     });
@@ -229,7 +229,9 @@ ModsPage::ModsPage(Engine &downloadEngine, ItemModel &queueModel, ItemModel &lib
         else
             activeModsDialog();
     });
-    currentGame = engine.settings.value(QStringLiteral("modGame")).toString();
+    const QString savedGame = engine.settings.value(QStringLiteral("modGame")).toString();
+    if (workshopSupport(savedGame) == WorkshopSupport::Available)
+        currentGame = savedGame;
     updateHeader();
     updateActions();
     updateDetails();
@@ -266,7 +268,7 @@ void ModsPage::setDiscoveredGames(const QHash<QString, QString> &games) {
 }
 
 void ModsPage::showGame(const QString &id) {
-    currentGame = id;
+    currentGame = workshopSupport(id) == WorkshopSupport::Available ? id : QString();
     ui->gameSearch->clear();
     reload();
 }
@@ -327,7 +329,7 @@ void ModsPage::updateEmptyState() {
     ui->detailPanel->setVisible(!none);
     if (!none)
         return;
-    ui->emptyAction->setVisible(!loading && currentGame != QStringLiteral("427520"));
+    ui->emptyAction->setVisible(!loading);
     if (loading) {
         ui->emptyState->setText(tr("Loading mods…"));
     } else if (!model->entries.isEmpty()) {
@@ -368,7 +370,16 @@ void ModsPage::rebuildGames() {
     QHash<QString, int> counts, updates;
     int total = 0, totalUpdates = 0;
     QSet<QString> seen;
+    const auto available = [this](const QString &id) {
+        const auto support = workshopSupport(id);
+        if (support == WorkshopSupport::Unknown)
+            checkWorkshop(id);
+        return support == WorkshopSupport::Available;
+    };
+    available(engine.settings.value(QStringLiteral("modGame")).toString());
     for (const auto &item : library.items) {
+        if (!available(item.appId))
+            continue;
         ++counts[item.appId];
         ++total;
         seen.insert(item.appId + QLatin1Char('/') + item.id);
@@ -378,18 +389,20 @@ void ModsPage::rebuildGames() {
         }
     }
     const auto records = installedRecords();
-    for (auto it = records.begin(); it != records.end(); ++it)
-        if (!seen.contains(it.key())) {
-            ++counts[it.value().toObject().value(QStringLiteral("app")).toString()];
+    for (auto it = records.begin(); it != records.end(); ++it) {
+        const QString app = it.value().toObject().value(QStringLiteral("app")).toString();
+        if (!seen.contains(it.key()) && available(app)) {
+            ++counts[app];
             ++total;
         }
+    }
     if (term.isEmpty())
         addGameRow({}, tr("All downloads"), total, totalUpdates, false);
     const auto pins = engine.settings.value(QStringLiteral("pinnedGames")).toStringList();
     const auto added = engine.settings.value(QStringLiteral("addedGames")).toStringList();
     QSet<QString> listed;
     const auto section = [&](const QString &title, QStringList ids) {
-        ids.removeIf([&](const QString &id) { return listed.contains(id) || !matches(gameName(id)); });
+        ids.removeIf([&](const QString &id) { return listed.contains(id) || !available(id) || !matches(gameName(id)); });
         std::sort(ids.begin(), ids.end(), [](const QString &a, const QString &b) {
             return QString::localeAwareCompare(gameName(a), gameName(b)) < 0;
         });
@@ -412,14 +425,17 @@ void ModsPage::rebuildGames() {
     section(tr("Installed games"), discovered.keys());
     if (!term.isEmpty()) {
         QList<StoreGame> remaining;
-        for (const auto &game : storeResults)
-            if (!listed.contains(game.id))
+        bool checking = searching;
+        for (const auto &game : storeResults) {
+            if (!listed.contains(game.id) && available(game.id))
                 remaining << game;
+            checking |= pendingWorkshopLookups.contains(game.id);
+        }
         if (!remaining.isEmpty())
             addSection(tr("On Steam"));
         for (const auto &game : remaining)
             addGameRow(game.id, game.name, 0, 0, true);
-        if (searching)
+        if (checking)
             addSection(tr("Searching Steam…"));
         else if (listed.isEmpty() && remaining.isEmpty())
             addSection(term.size() < 3 ? tr("No matching games. Type more to search Steam.") : tr("No games found."));
@@ -469,14 +485,23 @@ void ModsPage::rebuildGames() {
         if (!row.selectable || row.id.isEmpty())
             continue;
         requestArt(row.id);
-        if (!hasProfile(row.id) && knownGameName(row.id).isEmpty() && !namesRequested.contains(row.id)) {
-            namesRequested.insert(row.id);
-            engine.lookupGame(row.id, this, [this](QString resolved, QString) {
-                if (!resolved.isEmpty())
-                    scheduleReload();
-            });
-        }
     }
+}
+
+void ModsPage::checkWorkshop(const QString &id) {
+    if (!validId(id) || workshopLookups.contains(id))
+        return;
+    workshopLookups.insert(id);
+    pendingWorkshopLookups.insert(id);
+    engine.lookupGame(id, this, [this, id](QString, QString) {
+        pendingWorkshopLookups.remove(id);
+        if (workshopSupport(id) == WorkshopSupport::Available) {
+            if (currentGame.isEmpty() && engine.settings.value(QStringLiteral("modGame")).toString() == id)
+                currentGame = id;
+            emit workshopAvailabilityChanged();
+        }
+        scheduleReload();
+    });
 }
 
 void ModsPage::requestArt(const QString &id) {
@@ -536,11 +561,10 @@ void ModsPage::updateHeader() {
     }
     const auto profile = profileFor(currentGame);
     ui->gameTitle->setText(profile.name);
-    const QString level = supportLevel(profile);
     ui->gameSupport->setText(
-        level == QStringLiteral("Full")
+        !profile.activation.isEmpty()
             ? tr("Full support: install, enable and order mods here.")
-        : level == QStringLiteral("Install")
+        : profile.format != QStringLiteral("manual")
             ? tr("Install support: install mods here, then enable them in the game.")
             : tr("Download only: open the folder, or set a mod folder to install from here."));
     ui->gameSupport->setToolTip(ui->gameSupport->text());
@@ -551,7 +575,6 @@ void ModsPage::updateHeader() {
     updateFolderLabel();
     ui->gameNote->setText(profile.note);
     ui->pinButton->setChecked(engine.settings.value(QStringLiteral("pinnedGames")).toStringList().contains(currentGame));
-    ui->workshopButton->setEnabled(currentGame != QStringLiteral("427520"));
     ui->loadOrderButton->setVisible(!profile.activation.isEmpty());
     ui->loadOrderButton->setText(profile.activation == QStringLiteral("rimworld") ? tr("Load order…") : tr("Active mods…"));
     const auto pixmap = art.value(currentGame);
@@ -623,7 +646,7 @@ void ModsPage::updateDetails() {
     const auto &entry = entries.first();
     const auto *item = library.get(entry.id);
     ui->detailTitle->setText(entry.title);
-    QStringList meta{tr("Status: %1").arg(entry.status)};
+    QStringList meta{tr("Status: %1").arg(itemStatusText(entry.status))};
     if (entry.size > 0)
         meta << tr("Size: %1").arg(sizeText(entry.size));
     if (entry.updated > 0)
@@ -713,7 +736,7 @@ void ModsPage::install(const QStringList &ids, bool automatic, bool overwrite) {
     QStringList apps;
     for (const auto &id : ids) {
         const auto *item = library.get(id);
-        if (!item)
+        if (!item || workshopSupport(item->appId) != WorkshopSupport::Available)
             continue;
         const auto profile = profileFor(item->appId);
         const QString target = records.contains(item->appId + QLatin1Char('/') + id)
@@ -730,7 +753,7 @@ void ModsPage::install(const QStringList &ids, bool automatic, bool overwrite) {
         if (automatic && target.isEmpty())
             continue;
         if (automatic && gameRunning(gameFolderFor(item->appId, discovered))) {
-            emit log(tr("%1 was not installed because %2 is running.").arg(item->title, profile.name));
+            emit log(QStringLiteral("%1 was not installed because %2 is running.").arg(item->title, profile.name));
             continue;
         }
         missingTarget = missingTarget || target.isEmpty();
@@ -1204,9 +1227,8 @@ void ModsPage::applyProfile(const QString &name) {
         return errors;
     });
     if (!missing.isEmpty()) {
-        emit log(tr("Profile %1: downloading %n missing mod(s). Apply it again when they finish.", nullptr,
-                    int(missing.size()))
-                     .arg(name));
+        emit log(QStringLiteral("Profile %1: downloading %2 missing mod(s). Apply it again when they finish.")
+                     .arg(name, QString::number(missing.size())));
         emit downloadRequested(missing);
     }
 }

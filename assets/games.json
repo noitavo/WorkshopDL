@@ -13,7 +13,6 @@
     {"id": "322330", "name": "Don't Starve Together", "modFolder": "mods", "format": "folder", "note": "Local client mods. Dedicated server configuration is separate."},
     {"id": "268500", "name": "XCOM 2", "modFolder": "XComGame/Mods", "format": "folder", "note": "Local mod folders. For War of the Chosen choose its XComGame/Mods destination."},
     {"id": "304930", "name": "Unturned", "modFolder": "", "format": "manual", "note": "Client content is Steam-managed. Dedicated servers use WorkshopDownloadConfig.json."},
-    {"id": "427520", "name": "Factorio", "modFolder": "@roaming/Factorio/mods", "format": "files:.zip", "activation": "factorio", "note": "Local ZIP packages only. Factorio does not use Steam Workshop."},
     {"id": "1281930", "name": "tModLoader", "modFolder": "@documents/My Games/Terraria/tModLoader/Mods", "format": "files:.tmod", "activation": "tmodloader", "note": "TMOD packages. Reload mods inside tModLoader after changes."},
     {"id": "227300", "name": "Euro Truck Simulator 2", "modFolder": "@documents/Euro Truck Simulator 2/mod", "format": "files:.scs,.zip", "note": "Local SCS/ZIP packages; activate them in the game's Mod Manager."},
     {"id": "270880", "name": "American Truck Simulator", "modFolder": "@documents/American Truck Simulator/mod", "format": "files:.scs,.zip", "note": "Local SCS/ZIP packages; activate them in the game's Mod Manager."},

@@ -7,11 +7,11 @@
 
 void Window::pasteMultiple() {
     QInputDialog dialog(this);
-    dialog.setWindowTitle(QStringLiteral("Add Workshop items"));
-    dialog.setLabelText(QStringLiteral("Workshop links or IDs, one per line"));
+    dialog.setWindowTitle(tr("Add Workshop items"));
+    dialog.setLabelText(tr("Workshop links or IDs, one per line"));
     dialog.setOption(QInputDialog::UsePlainTextEditForTextInput);
     dialog.setInputMode(QInputDialog::TextInput);
-    dialog.setOkButtonText(QStringLiteral("Add to queue"));
+    dialog.setOkButtonText(tr("Add to queue"));
     dialog.resize(QSize(720, 360).boundedTo(screen()->availableGeometry().size() - QSize(40, 60)));
     if (dialog.exec() == QDialog::Accepted)
         addText(dialog.textValue());
@@ -22,20 +22,22 @@ void Window::importLocalMod(bool folder) {
     QStringList names;
     QList<GameProfile> choices;
     for (const auto &p : gameProfiles())
-        if (p.format != QStringLiteral("manual")) {
+        if (p.format != QStringLiteral("manual") && workshopSupport(p.id) == WorkshopSupport::Available) {
             names << p.name;
             choices << p;
         }
+    if (choices.isEmpty())
+        return;
     bool ok = false;
-    const auto name = QInputDialog::getItem(this, QStringLiteral("Import local mod"), QStringLiteral("Game"),
+    const auto name = QInputDialog::getItem(this, tr("Import local mod"), tr("Game"),
                                             names, 0, false, &ok);
     if (!ok)
         return;
     const auto profile = choices[names.indexOf(name)];
     const QString source =
-        folder ? QFileDialog::getExistingDirectory(this, QStringLiteral("Select local mod folder"))
+        folder ? QFileDialog::getExistingDirectory(this, tr("Select local mod folder"))
                : QFileDialog::getOpenFileName(
-                     this, QStringLiteral("Select local mod package"), {},
+                     this, tr("Select local mod package"), {},
                      QStringLiteral(
                          "Mod packages (*.gma *.vpk *.pak *.zip *.scs *.tmod *.json);;All files (*)"));
     if (source.isEmpty())
@@ -52,8 +54,8 @@ void Window::importLocalMod(bool folder) {
         (item.path.startsWith(QDir(source).absolutePath() + QLatin1Char('/'), Qt::CaseInsensitive) ||
          linkedAncestor(source))) {
         QMessageBox::warning(
-            this, QStringLiteral("Import folder"),
-            QStringLiteral("Choose a source outside the download destination, without directory links."));
+            this, tr("Import folder"),
+            tr("Choose a source outside the download destination, without directory links."));
         return;
     }
     diskBusy = true;
@@ -76,23 +78,23 @@ void Window::importLocalMod(bool folder) {
             tabs->setCurrentIndex(2);
             modsPage->showGame(item.appId);
         } else
-            QMessageBox::warning(this, QStringLiteral("Import failed"), error);
+            QMessageBox::warning(this, tr("Import failed"), error);
         refresh();
     });
     watcher->setFuture(QtConcurrent::run([source, item, folder] {
         QString error;
         const QString stage = item.path + QStringLiteral(".partial");
         if (linkedAncestor(item.path) || QFileInfo::exists(item.path) || !QDir().mkpath(stage))
-            return QStringLiteral("Cannot create the import folder.");
+            return tr("Cannot create the import folder.");
         auto cleanup = qScopeGuard([stage] { QDir(stage).removeRecursively(); });
         if (folder) {
             if (!copyTree(source, stage, &error))
                 return error;
         } else if (linkedAncestor(source) ||
                    !QFile::copy(source, stage + QLatin1Char('/') + QFileInfo(source).fileName()))
-            return QStringLiteral("Cannot copy the mod package.");
+            return tr("Cannot copy the mod package.");
         if (!QDir().rename(stage, item.path))
-            return QStringLiteral("Cannot finish the import.");
+            return tr("Cannot finish the import.");
         return QString();
     }));
 }
@@ -112,6 +114,8 @@ void Window::showSupport() {
         discoveredGameFolders = found;
         table->setRowCount(0);
         for (const auto &p : gameProfiles()) {
+            if (workshopSupport(p.id) != WorkshopSupport::Available)
+                continue;
             const int row = table->rowCount();
             table->insertRow(row);
             auto *name = new QTableWidgetItem(p.name);
@@ -125,14 +129,11 @@ void Window::showSupport() {
             auto *note = new QTableWidgetItem(p.note);
             note->setToolTip(p.note);
             table->setItem(row, 3, note);
-            table->setItem(row, 4,
-                           new QTableWidgetItem(p.id == QStringLiteral("427520")
-                                                    ? QStringLiteral("Local files")
-                                                    : QStringLiteral("Steam access required")));
+            table->setItem(row, 4, new QTableWidgetItem(tr("Steam access required")));
             table->setItem(
                 row, 5,
-                new QTableWidgetItem(p.activation.isEmpty() ? QStringLiteral("In game / launcher")
-                                                            : QStringLiteral("In Mods tab")));
+                new QTableWidgetItem(p.activation.isEmpty() ? tr("In game / launcher")
+                                                            : tr("In Mods tab")));
         }
     };
     auto *watcher = new QFutureWatcher<QHash<QString, QString>>(&dialog);
@@ -149,7 +150,7 @@ void Window::showSupport() {
             return;
         const auto id = table->item(row, 0)->data(Qt::UserRole).toString();
         const auto folder = QFileDialog::getExistingDirectory(
-            &dialog, QStringLiteral("Select game installation folder"), table->item(row, 2)->text());
+            &dialog, tr("Select game installation folder"), table->item(row, 2)->text());
         if (folder.isEmpty())
             return;
         engine.settings.setValue(QStringLiteral("gameFolders/") + id, folder);
@@ -163,8 +164,6 @@ void Window::showSupport() {
         if (row < 0)
             return;
         const auto id = table->item(row, 0)->data(Qt::UserRole).toString();
-        if (id == QStringLiteral("427520"))
-            return;
         navigate(QUrl(QStringLiteral("https://steamcommunity.com/app/%1/workshop/").arg(id)));
         dialog.accept();
     });
@@ -216,7 +215,7 @@ void Window::gameTools() {
                 table->setItem(row, 2, new QTableWidgetItem(QString::number(info.files.size())));
                 table->setItem(
                     row, 3,
-                    new QTableWidgetItem(info.error.isEmpty() ? QStringLiteral("Ready") : info.error));
+                    new QTableWidgetItem(info.error.isEmpty() ? tr("Ready") : info.error));
             }
             add->setEnabled(true);
             downloaded->setEnabled(true);
@@ -248,8 +247,8 @@ void Window::gameTools() {
     });
     connect(add, &QPushButton::clicked, &dialog, [&, addPaths] {
         const auto paths = QFileDialog::getOpenFileNames(
-            &dialog, QStringLiteral("Choose GMA archives"), {},
-            QStringLiteral("Garry's Mod archives (*.gma *.bin);;All files (*)"));
+            &dialog, tr("Choose GMA archives"), {},
+            tr("Garry's Mod archives (*.gma *.bin);;All files (*)"));
         if (!paths.isEmpty())
             addPaths(paths, {});
     });
@@ -265,7 +264,7 @@ void Window::gameTools() {
             return;
         const auto info = archives.value(table->item(table->currentRow(), 0)->data(Qt::UserRole).toString());
         if (!info.error.isEmpty()) {
-            QMessageBox::warning(&dialog, QStringLiteral("Archive"), info.error);
+            QMessageBox::warning(&dialog, tr("Archive"), info.error);
             return;
         }
         QDialog contents(&dialog);
@@ -274,7 +273,7 @@ void Window::gameTools() {
         auto *files = contentsForm.files;
         auto *close = contentsForm.close;
         contents.setWindowTitle(info.title);
-        contentsForm.author->setText(QStringLiteral("Author: ") + info.author);
+        contentsForm.author->setText(tr("Author: %1").arg(info.author));
         files->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
         for (const auto &entry : info.files) {
             const int row = files->rowCount();
@@ -285,18 +284,18 @@ void Window::gameTools() {
         connect(close, &QDialogButtonBox::rejected, &contents, &QDialog::reject);
         contents.exec();
     });
-    buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("Extract selected…"));
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Extract selected…"));
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         QStringList sources;
         for (const auto &row : table->selectionModel()->selectedRows())
             sources << table->item(row.row(), 0)->data(Qt::UserRole).toString();
         if (sources.isEmpty()) {
-            QMessageBox::information(&dialog, QStringLiteral("Select archives"),
-                                     QStringLiteral("Select archives first."));
+            QMessageBox::information(&dialog, tr("Select archives"),
+                                     tr("Select archives first."));
             return;
         }
-        const auto parent = QFileDialog::getExistingDirectory(&dialog, QStringLiteral("Extract into"));
+        const auto parent = QFileDialog::getExistingDirectory(&dialog, tr("Extract into"));
         if (parent.isEmpty())
             return;
         diskBusy = true;
@@ -309,7 +308,7 @@ void Window::gameTools() {
             diskBusy = false;
             refresh();
             if (!errors.isEmpty())
-                QMessageBox::warning(this, QStringLiteral("Extraction results"),
+                QMessageBox::warning(this, tr("Extraction results"),
                                      errors.join(QStringLiteral("\n\n")));
             else
                 QDesktopServices::openUrl(QUrl::fromLocalFile(parent));

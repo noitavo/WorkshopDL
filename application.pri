@@ -1,12 +1,28 @@
 QT += core gui widgets network concurrent xml svg
 CONFIG += c++20
 CONFIG -= debug_and_release
-CONFIG += force_debug_info
+!contains(CONFIG, strip_debug_info): CONFIG += force_debug_info
 !versionAtLeast(QT_VERSION, 6.10.0):error("WorkshopDL++ requires Qt 6.10 or later.")
 !win32:error("WorkshopDL++ requires Windows.")
 !msvc:error("WorkshopDL++ requires the MSVC Qt kit.")
 !equals(QT_ARCH, x86_64):error("WorkshopDL++ requires an x64 Qt kit.")
 RESOURCES += $$PWD/assets/branding.qrc
+TRANSLATIONS += $$PWD/translations/workshopdl_zh_CN.ts
+CONFIG += lrelease embed_translations
+
+lupdate.target = lupdate
+lupdate.commands = $$shell_quote($$shell_path($$[QT_HOST_BINS]/lupdate.exe)) \
+    -locations none $$shell_quote($$shell_path($$PWD/src)) $$shell_quote($$shell_path($$PWD/forms)) \
+    -ts
+for(catalog, TRANSLATIONS): lupdate.commands += $$shell_quote($$shell_path($$catalog))
+QMAKE_EXTRA_TARGETS += lupdate
+
+exists($$[QT_INSTALL_TRANSLATIONS]/qtbase_zh_CN.qm) {
+    qtTranslations.files = $$[QT_INSTALL_TRANSLATIONS]/qtbase_zh_CN.qm
+    qtTranslations.base = $$[QT_INSTALL_TRANSLATIONS]
+    qtTranslations.prefix = /i18n
+    RESOURCES += qtTranslations
+}
 DESTDIR = $$OUT_PWD/bin
 OBJECTS_DIR = $$OUT_PWD/obj
 MOC_DIR = $$OUT_PWD/moc
@@ -80,6 +96,14 @@ INCLUDEPATH += $$PWD/third_party/webview2
 win32 {
     LIBS += -luser32 -ladvapi32 -lole32 -loleaut32 -lversion -lshlwapi -luuid -ldbghelp $$PWD/third_party/webview2/WebView2LoaderStatic.lib
     QMAKE_CXXFLAGS += /utf-8 /MP4
+    QMAKE_CFLAGS_DEBUG -= -Zi
+    QMAKE_CFLAGS_DEBUG += /Z7
+    QMAKE_CXXFLAGS_DEBUG -= -Zi
+    QMAKE_CXXFLAGS_DEBUG += /Z7
+    QMAKE_CFLAGS_RELEASE_WITH_DEBUGINFO -= -Zi
+    QMAKE_CFLAGS_RELEASE_WITH_DEBUGINFO += /Z7
+    QMAKE_CXXFLAGS_RELEASE_WITH_DEBUGINFO -= -Zi
+    QMAKE_CXXFLAGS_RELEASE_WITH_DEBUGINFO += /Z7
     QMAKE_CXXFLAGS_RELEASE += /guard:cf
     QMAKE_LFLAGS_RELEASE += /guard:cf
 }

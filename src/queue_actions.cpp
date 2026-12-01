@@ -12,16 +12,16 @@ QString Window::queueFolder(const QString &id) const {
 
 void Window::openFolder(const QString &path) {
     if (path.isEmpty() || !QFileInfo(path).isDir()) {
-        QMessageBox::information(this, QStringLiteral("Folder unavailable"),
+        QMessageBox::information(this, tr("Folder unavailable"),
                                  path.isEmpty()
-                                     ? QStringLiteral("This item has not been downloaded yet.")
-                                     : QStringLiteral("The download folder no longer exists:\n%1\nDownload "
+                                     ? tr("This item has not been downloaded yet.")
+                                     : tr("The download folder no longer exists:\n%1\nDownload "
                                                       "the item again or locate it in the library.")
                                            .arg(QDir::toNativeSeparators(path)));
         return;
     }
     if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
-        QMessageBox::warning(this, QStringLiteral("Could not open folder"), QDir::toNativeSeparators(path));
+        QMessageBox::warning(this, tr("Could not open folder"), QDir::toNativeSeparators(path));
 }
 
 void Window::removeQueue(QTableView *view) {

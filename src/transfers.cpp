@@ -10,7 +10,7 @@ void Engine::checkLibrary() {
     for (const auto &i : library->items)
         if (!i.local)
             ids << i.id;
-    emit activity(QStringLiteral("Checking downloaded items for updates…"));
+    emit activity(tr("Checking downloaded items for updates…"));
     preview(ids, this, [this](QHash<QString, QJsonObject> details, QString error) {
         checkingUpdates = false;
         int updates = 0;
@@ -41,8 +41,8 @@ void Engine::checkLibrary() {
             library->changed(item.id);
         }
         persist();
-        emit activity(error.isEmpty() ? QStringLiteral("%1 item(s) have updates.").arg(updates)
-                                      : QStringLiteral("Update check failed: ") + error);
+        emit activity(error.isEmpty() ? tr("%n item(s) have updates.", nullptr, updates)
+                                      : tr("Update check failed: %1").arg(error));
     });
 }
 void Engine::repairSteamcmd() {
@@ -142,7 +142,7 @@ void Engine::directDownload() {
     item->error.clear();
     item->progress = -1;
     queue->changed(id);
-    emit activity(QStringLiteral("Downloading from Steam's file server…"));
+    emit activity(tr("Downloading from Steam's file server…"));
     connect(reply, &QNetworkReply::readyRead, this, [reply, file, writeError] {
         const auto bytes = reply->readAll();
         if (file->write(bytes) != bytes.size()) {

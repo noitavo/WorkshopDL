@@ -53,8 +53,7 @@ void Engine::searchGames(const QString &term, QObject *context,
                 const auto object = row.toObject();
                 const QString id = object.value(QStringLiteral("id")).toVariant().toString();
                 if (validId(id) && object.value(QStringLiteral("type")).toString() == QStringLiteral("app"))
-                    games.append({id, object.value(QStringLiteral("name")).toString(),
-                                  object.value(QStringLiteral("tiny_image")).toString()});
+                    games.append({id, object.value(QStringLiteral("name")).toString()});
             }
         }
         callback(games);
@@ -66,7 +65,7 @@ void Engine::lookupGame(const QString &id, QObject *context,
     QUrl url(QStringLiteral("https://store.steampowered.com/api/appdetails"));
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("appids"), id);
-    query.addQueryItem(QStringLiteral("filters"), QStringLiteral("basic"));
+    query.addQueryItem(QStringLiteral("filters"), QStringLiteral("basic,categories"));
     url.setQuery(query);
     auto *reply = network.get(storeRequest(url));
     limitReply(reply);
@@ -76,6 +75,7 @@ void Engine::lookupGame(const QString &id, QObject *context,
         if (!guard)
             return;
         QString name, image;
+        auto workshop = WorkshopSupport::Unknown;
         if (reply->error() == QNetworkReply::NoError) {
             const auto data = QJsonDocument::fromJson(reply->readAll())
                                   .object()
@@ -85,9 +85,17 @@ void Engine::lookupGame(const QString &id, QObject *context,
                                   .toObject();
             name = data.value(QStringLiteral("name")).toString();
             image = data.value(QStringLiteral("header_image")).toString();
+            const auto categories = data.value(QStringLiteral("categories"));
+            if (categories.isArray()) {
+                workshop = WorkshopSupport::Unavailable;
+                for (const auto &category : categories.toArray())
+                    if (category.toObject().value(QStringLiteral("id")).toInt() == 30) {
+                        workshop = WorkshopSupport::Available;
+                        break;
+                    }
+            }
         }
-        if (!name.isEmpty())
-            rememberGame(id, name, image);
+        rememberGame(id, name, image, workshop);
         callback(name, image);
     });
 }

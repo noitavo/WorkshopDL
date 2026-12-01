@@ -93,6 +93,62 @@ bool validId(const QString &id) {
     id.toULongLong(&ok);
     return ok && re.match(id).hasMatch();
 }
+QString workshopFolderName(const QString &title, const QString &id) {
+    static const QRegularExpression invalid(QStringLiteral(R"([\x00-\x1f<>:"/\\|?*])"));
+    static const QRegularExpression device(
+        QStringLiteral("^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]) *(?:\\.|$)"),
+        QRegularExpression::CaseInsensitiveOption);
+    QString name = title.simplified();
+    if (name.isEmpty() || name == id)
+        return id;
+    name.replace(invalid, QStringLiteral("_"));
+    name.truncate(qMin(name.size(), qsizetype(120)));
+    if (name.back().isHighSurrogate())
+        name.chop(1);
+    while (!name.isEmpty() && (name.back() == QLatin1Char('.') || name.back().isSpace()))
+        name.chop(1);
+    if (name.isEmpty())
+        return id;
+    if (device.match(name).hasMatch())
+        name.prepend(QLatin1Char('_'));
+    return QStringLiteral("%1 [%2]").arg(name, id);
+}
+QString workshopFolderId(const QString &name) {
+    if (validId(name))
+        return name;
+    const qsizetype offset = name.lastIndexOf(QStringLiteral(" ["));
+    if (offset <= 0 || !name.endsWith(QLatin1Char(']')))
+        return {};
+    const QString id = name.mid(offset + 2, name.size() - offset - 3);
+    return validId(id) ? id : QString();
+}
+QString itemStatusText(const QString &status) {
+    static constexpr const char *names[]{
+        QT_TRANSLATE_NOOP("ItemStatus", "Resolving"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Unresolved"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Ready"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Collection"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Downloading"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Verifying"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Completed"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Failed"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Cancelled"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Missing files"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Incomplete"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Unavailable"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Update available"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Downloaded"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Modified"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Enabled"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Disabled"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Not installed"),
+        QT_TRANSLATE_NOOP("ItemStatus", "Unmanaged"),
+    };
+    for (const auto *name : names)
+        if (status == QLatin1StringView(name))
+            return QCoreApplication::translate("ItemStatus", name);
+    return status;
+}
 QStringList parseIds(const QString &text) {
     QStringList result;
     QSet<QString> seen;

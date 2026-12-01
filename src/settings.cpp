@@ -7,13 +7,19 @@ void Window::settingsDialog() {
     QDialog dialog(this);
     Ui::SettingsDialog form;
     form.setupUi(&dialog);
+    form.language->setItemData(0, QStringLiteral("system"));
+    form.language->setItemData(1, QStringLiteral("en"));
+    form.language->setItemData(2, QStringLiteral("zh_CN"));
+    const auto savedLanguage = engine.settings.value(QStringLiteral("appearance/language"), QStringLiteral("system"));
+    form.language->setCurrentIndex(qMax(0, form.language->findData(savedLanguage)));
+    form.folderNaming->setCurrentIndex(engine.settings.value(QStringLiteral("useModNameForDownloads")).toBool() ? 1 : 0);
     form.themeStyle->addItems(QStyleFactory::keys());
     const QString savedStyle =
         engine.settings.value(QStringLiteral("appearance/style"), QStringLiteral("Fusion")).toString();
     form.themeStyle->setCurrentIndex(qMax(0, form.themeStyle->findText(savedStyle, Qt::MatchFixedString)));
-    form.themeColors->addItem(QStringLiteral("System"), QStringLiteral("system"));
-    form.themeColors->addItem(QStringLiteral("Light"), QStringLiteral("light"));
-    form.themeColors->addItem(QStringLiteral("Dark"), QStringLiteral("dark"));
+    form.themeColors->addItem(tr("System"), QStringLiteral("system"));
+    form.themeColors->addItem(tr("Light"), QStringLiteral("light"));
+    form.themeColors->addItem(tr("Dark"), QStringLiteral("dark"));
     form.themeColors->setCurrentIndex(
         qMax(0, form.themeColors->findData(
                     engine.settings.value(QStringLiteral("appearance/colors"), QStringLiteral("dark")))));
@@ -26,7 +32,7 @@ void Window::settingsDialog() {
     connect(form.defaultAccent, &QCheckBox::toggled, form.themeAccent,
             [button = form.themeAccent](bool checked) { button->setEnabled(!checked); });
     connect(form.themeAccent, &QPushButton::clicked, &dialog, [&] {
-        const QColor selected = QColorDialog::getColor(accent, &dialog, QStringLiteral("Accent color"));
+        const QColor selected = QColorDialog::getColor(accent, &dialog, tr("Accent color"));
         if (selected.isValid()) {
             accent = selected;
             form.themeAccent->setText(accent.name());
@@ -87,14 +93,14 @@ void Window::settingsDialog() {
         qMax(0, method->findData(engine.settings.value(QStringLiteral("method"), QStringLiteral("auto")))));
     connect(choose, &QPushButton::clicked, &dialog, [&] {
         const auto path =
-            QFileDialog::getExistingDirectory(&dialog, QStringLiteral("Download folder"), directory->text());
+            QFileDialog::getExistingDirectory(&dialog, tr("Download folder"), directory->text());
         if (!path.isEmpty())
             directory->setText(path);
     });
     connect(steamBrowse, &QPushButton::clicked, &dialog, [&] {
         const auto path =
-            QFileDialog::getOpenFileName(&dialog, QStringLiteral("SteamCMD executable"), steam->text(),
-                                         QStringLiteral("SteamCMD (steamcmd.exe)"));
+            QFileDialog::getOpenFileName(&dialog, tr("SteamCMD executable"), steam->text(),
+                                         tr("SteamCMD (steamcmd.exe)"));
         if (!path.isEmpty())
             steam->setText(path);
     });
@@ -102,16 +108,16 @@ void Window::settingsDialog() {
     connect(repair, &QPushButton::clicked, &dialog, [&] {
         if (engine.busy || diskBusy)
             return;
-        if (QMessageBox::question(&dialog, QStringLiteral("Repair SteamCMD"),
-                                  QStringLiteral("Reinstall SteamCMD? Cached downloads will be kept.")) !=
+        if (QMessageBox::question(&dialog, tr("Repair SteamCMD"),
+                                  tr("Reinstall SteamCMD? Cached downloads will be kept.")) !=
             QMessageBox::Yes)
             return;
         dialog.reject();
         engine.repairSteamcmd();
     });
     connect(cookies, &QPushButton::clicked, &dialog, [&] {
-        if (QMessageBox::question(&dialog, QStringLiteral("Clear browser cookies"),
-                                  QStringLiteral("Sign out of websites in the embedded browser?")) ==
+        if (QMessageBox::question(&dialog, tr("Clear browser cookies"),
+                                  tr("Sign out of websites in the embedded browser?")) ==
             QMessageBox::Yes) {
             web->deleteAllCookies();
             web->reload();
@@ -121,34 +127,34 @@ void Window::settingsDialog() {
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         if (engine.busy || diskBusy) {
             QMessageBox::information(
-                &dialog, QStringLiteral("Operation in progress"),
-                QStringLiteral("Wait for the current operation to finish before saving settings."));
+                &dialog, tr("Operation in progress"),
+                tr("Wait for the current operation to finish before saving settings."));
             return;
         }
         const QString path = QDir::cleanPath(directory->text().trimmed()),
                       executable = QDir::cleanPath(steam->text().trimmed());
         if (!QDir::isAbsolutePath(path) || linkedAncestor(path) || !QDir().mkpath(path)) {
             QMessageBox::warning(
-                &dialog, QStringLiteral("Download folder"),
-                QStringLiteral("Choose a writable absolute folder without directory links."));
+                &dialog, tr("Download folder"),
+                tr("Choose a writable absolute folder without directory links."));
             return;
         }
         QTemporaryFile probe(path + QStringLiteral("/.write-check-XXXXXX"));
         if (!probe.open()) {
-            QMessageBox::warning(&dialog, QStringLiteral("Download folder"), probe.errorString());
+            QMessageBox::warning(&dialog, tr("Download folder"), probe.errorString());
             return;
         }
         if (!QDir::isAbsolutePath(executable) ||
             QFileInfo(executable).fileName().compare(QStringLiteral("steamcmd.exe"), Qt::CaseInsensitive) !=
                 0 ||
             linkedAncestor(executable)) {
-            QMessageBox::warning(&dialog, QStringLiteral("SteamCMD"),
-                                 QStringLiteral("Choose an absolute path ending in steamcmd.exe."));
+            QMessageBox::warning(&dialog, tr("SteamCMD"),
+                                 tr("Choose an absolute path ending in steamcmd.exe."));
             return;
         }
         if (!engine.setApiKey(apiKey->text().trimmed())) {
-            QMessageBox::warning(&dialog, QStringLiteral("Steam Web API key"),
-                                 QStringLiteral("Windows Credential Manager could not save this key."));
+            QMessageBox::warning(&dialog, tr("Steam Web API key"),
+                                 tr("Windows Credential Manager could not save this key."));
             return;
         }
         const QString previousRoot = engine.root;
@@ -157,6 +163,8 @@ void Window::settingsDialog() {
         auto &s = engine.settings;
         s.setValue(QStringLiteral("appearance/style"), form.themeStyle->currentText());
         s.setValue(QStringLiteral("appearance/colors"), form.themeColors->currentData());
+        s.setValue(QStringLiteral("appearance/language"), form.language->currentData());
+        s.setValue(QStringLiteral("useModNameForDownloads"), form.folderNaming->currentIndex() == 1);
         if (form.defaultAccent->isChecked())
             s.setValue(QStringLiteral("appearance/accent"), QString());
         else
@@ -202,11 +210,13 @@ void Window::settingsDialog() {
                             return QDir::cleanPath(item.path).startsWith(QDir::cleanPath(previousRoot) + QLatin1Char('/'),
                                                                          Qt::CaseInsensitive);
                         }) &&
-            QMessageBox::question(this, QStringLiteral("Move downloads"),
-                                  QStringLiteral("Move your existing downloads to the new folder?")) ==
+            QMessageBox::question(this, tr("Move downloads"),
+                                  tr("Move your existing downloads to the new folder?")) ==
                 QMessageBox::Yes)
             moveDownloads(previousRoot, path);
         modsPage->reload();
+        if (form.language->currentData() != savedLanguage)
+            QMessageBox::information(this, tr("Language"), tr("Restart WorkshopDL++ to apply the language change."));
     });
     dialog.exec();
 }
@@ -225,7 +235,7 @@ void Window::checkUpdates(bool quiet) {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             if (!quiet)
-                QMessageBox::warning(this, QStringLiteral("Update check failed"), reply->errorString());
+                QMessageBox::warning(this, tr("Update check failed"), reply->errorString());
             return;
         }
         const auto object = QJsonDocument::fromJson(reply->readAll()).object();
@@ -235,25 +245,25 @@ void Window::checkUpdates(bool quiet) {
         if (version.isNull() || page.host() != QStringLiteral("github.com") ||
             !page.path().startsWith(QLatin1Char('/') + repo + QStringLiteral("/releases/"), Qt::CaseInsensitive)) {
             if (!quiet)
-                QMessageBox::warning(this, QStringLiteral("Update check"),
-                                     QStringLiteral("The repository returned an unexpected release."));
+                QMessageBox::warning(this, tr("Update check"),
+                                     tr("The repository returned an unexpected release."));
             return;
         }
         if (version <= QVersionNumber::fromString(QCoreApplication::applicationVersion())) {
             if (!quiet)
-                QMessageBox::information(this, QStringLiteral("Application updates"),
-                                         QStringLiteral("You have the current version."));
+                QMessageBox::information(this, tr("Application updates"),
+                                         tr("You have the current version."));
             return;
         }
         if (quiet && engine.settings.value(QStringLiteral("skippedVersion")).toString() == tag)
             return;
         QMessageBox box(this);
         box.setIcon(QMessageBox::Information);
-        box.setWindowTitle(QStringLiteral("Update available"));
-        box.setText(QStringLiteral("WorkshopDL++ %1 is available. Open the release page to review and download it?").arg(tag));
-        auto *open = box.addButton(QStringLiteral("Open release page"), QMessageBox::AcceptRole);
-        auto *skip = box.addButton(QStringLiteral("Skip this version"), QMessageBox::DestructiveRole);
-        box.addButton(QStringLiteral("Later"), QMessageBox::RejectRole);
+        box.setWindowTitle(tr("Update available"));
+        box.setText(tr("WorkshopDL++ %1 is available. Open the release page to review and download it?").arg(tag));
+        auto *open = box.addButton(tr("Open release page"), QMessageBox::AcceptRole);
+        auto *skip = box.addButton(tr("Skip this version"), QMessageBox::DestructiveRole);
+        box.addButton(tr("Later"), QMessageBox::RejectRole);
         box.exec();
         if (box.clickedButton() == open)
             QDesktopServices::openUrl(page);

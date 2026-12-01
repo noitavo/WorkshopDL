@@ -262,7 +262,7 @@ QList<ModEntry> scanMods(const QList<Item> &library, const QString &game,
     QList<ModEntry> entries;
     QSet<QString> seen;
     for (const auto &item : library) {
-        if (!game.isEmpty() && item.appId != game)
+        if ((!game.isEmpty() && item.appId != game) || workshopSupport(item.appId) != WorkshopSupport::Available)
             continue;
         ModEntry entry;
         entry.id = item.id;
@@ -283,7 +283,7 @@ QList<ModEntry> scanMods(const QList<Item> &library, const QString &game,
             continue;
         const auto record = it.value().toObject();
         const QString app = record.value(QStringLiteral("app")).toString();
-        if (!game.isEmpty() && app != game)
+        if ((!game.isEmpty() && app != game) || workshopSupport(app) != WorkshopSupport::Available)
             continue;
         ModEntry entry;
         entry.id = record.value(QStringLiteral("item")).toString();
@@ -291,9 +291,10 @@ QList<ModEntry> scanMods(const QList<Item> &library, const QString &game,
         describe(entry, nullptr, record);
         entries.append(entry);
     }
+    if (workshopSupport(game) != WorkshopSupport::Available)
+        return entries;
     const auto profile = profileFor(game);
-    if (game.isEmpty() || profile.format == QStringLiteral("manual") ||
-        profile.format == QStringLiteral("tabletop"))
+    if (profile.format == QStringLiteral("manual") || profile.format == QStringLiteral("tabletop"))
         return entries;
     const QString root = modRootFor(game, found);
     if (root.isEmpty() || !QDir(root).exists())

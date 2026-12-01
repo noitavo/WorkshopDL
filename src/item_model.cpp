@@ -16,8 +16,7 @@ int ItemModel::columnCount(const QModelIndex &parent) const {
 QVariant ItemModel::headerData(int section, Qt::Orientation orientation, int role) const {
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole)
         return {};
-    const QStringList labels{QStringLiteral("Workshop item"), QStringLiteral("Game"), QStringLiteral("Size"),
-                             QStringLiteral("Status"), QStringLiteral("Item ID")};
+    const QStringList labels{tr("Workshop item"), tr("Game"), tr("Size"), tr("Status"), tr("Item ID")};
     return labels.value(section);
 }
 QVariant ItemModel::data(const QModelIndex &index, int role) const {
@@ -39,17 +38,17 @@ QVariant ItemModel::data(const QModelIndex &index, int role) const {
         return {};
     switch (index.column()) {
     case 0:
-        return i.title.isEmpty() ? QStringLiteral("Workshop item ") + i.id : i.title;
+        return i.title.isEmpty() ? tr("Workshop item %1").arg(i.id) : i.title;
     case 1:
         return i.game.isEmpty() ? gameName(i.appId) : i.game;
     case 2:
         return i.size > 0 ? sizeText(i.size) : QString();
     case 3:
-        return i.status + (i.progress >= 0 && i.status == QStringLiteral("Downloading")
-                               ? QStringLiteral(" · %1%").arg(i.progress)
-                               : QString());
+        return i.progress >= 0 && i.status == QStringLiteral("Downloading")
+                   ? tr("%1 · %2%").arg(itemStatusText(i.status)).arg(i.progress)
+                   : itemStatusText(i.status);
     case 4:
-        return i.local ? QStringLiteral("Local package") : i.id;
+        return i.local ? tr("Local package") : i.id;
     }
     return {};
 }

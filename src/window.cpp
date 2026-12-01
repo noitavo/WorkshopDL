@@ -79,7 +79,7 @@ Window::Window(ItemModel &queueModel, ItemModel &libraryModel, Engine &downloadE
     statusBar()->addWidget(statusPanel, 1);
     auto *activityButton = new QToolButton(statusBar());
     activityButton->setObjectName(QStringLiteral("activityButton"));
-    activityButton->setText(QStringLiteral("Activity log"));
+    activityButton->setText(tr("Activity log"));
     activityButton->setAutoRaise(true);
     statusBar()->addPermanentWidget(activityButton);
     connect(activityButton, &QToolButton::clicked, this, &Window::showLog);
@@ -98,14 +98,15 @@ Window::Window(ItemModel &queueModel, ItemModel &libraryModel, Engine &downloadE
     setupDownloads();
     setupBrowser();
     modsPage = new ModsPage(engine, queue, library, this);
-    tabs->addTab(modsPage, QStringLiteral("Mods"));
-    tabs->setTabToolTip(2, QStringLiteral("Your downloaded mods, by game"));
+    tabs->addTab(modsPage, tr("Mods"));
+    tabs->setTabToolTip(2, tr("Your downloaded mods, by game"));
     connect(modsPage, &ModsPage::busyChanged, this, [this](bool busy) {
         diskBusy = busy;
         refresh();
     });
     connect(modsPage, &ModsPage::navigateRequested, this, &Window::navigate);
     connect(modsPage, &ModsPage::status, this, [this](const QString &text) { activity->setText(text); });
+    connect(modsPage, &ModsPage::workshopAvailabilityChanged, this, &Window::refresh);
     connect(modsPage, &ModsPage::log, this, &Window::appendLog);
     connect(modsPage, &ModsPage::downloadRequested, this, &Window::downloadNow);
     connect(modsPage, &ModsPage::queueRequested, this, [this](const QStringList &ids) {
@@ -133,8 +134,8 @@ Window::Window(ItemModel &queueModel, ItemModel &libraryModel, Engine &downloadE
     });
     connect(&engine, &Engine::transferStatus, transferInfo, &QLabel::setText);
     connect(retryTransfer, &QPushButton::clicked, &engine, &Engine::retryCurrent);
-    connect(&engine, &Engine::transferStatus, retryTransfer, [retryTransfer](const QString &text) {
-        retryTransfer->setVisible(text.contains(QStringLiteral("No recent activity")));
+    connect(&engine, &Engine::transferStatus, retryTransfer, [retryTransfer](const QString &, bool stalled) {
+        retryTransfer->setVisible(stalled);
     });
     connect(&engine, &Engine::busyChanged, this, [this](bool busy) {
         refresh();
@@ -182,8 +183,8 @@ Window::Window(ItemModel &queueModel, ItemModel &libraryModel, Engine &downloadE
             return;
         runtimeNotified = true;
         QTimer::singleShot(0, this, [this] {
-            if (QMessageBox::question(this, QStringLiteral("WebView2 Runtime required"),
-                                      QStringLiteral("The Browse tab requires the Microsoft Edge WebView2 "
+            if (QMessageBox::question(this, tr("WebView2 Runtime required"),
+                                      tr("The Browse tab requires the Microsoft Edge WebView2 "
                                                      "Runtime. Open the download page?")) == QMessageBox::Yes)
                 QDesktopServices::openUrl(
                     QUrl(QStringLiteral("https://developer.microsoft.com/microsoft-edge/webview2/")));
@@ -195,7 +196,7 @@ Window::Window(ItemModel &queueModel, ItemModel &libraryModel, Engine &downloadE
     });
     if (!engine.stateLoadError().isEmpty()) {
         appendLog(engine.stateLoadError());
-        activity->setText(QStringLiteral("Some saved data could not be loaded. See Activity log."));
+        activity->setText(tr("Some saved data could not be loaded. See Activity log."));
     }
     for (auto *model : {&queue, &library}) {
         connect(model, &QAbstractItemModel::rowsInserted, this, [this] { refreshTimer.start(); });
@@ -315,9 +316,9 @@ void Window::setupDownloadMethods() {
         auto *action = method.first;
         action->setData(method.second);
         if (method.second == QStringLiteral("http"))
-            action->setToolTip(QStringLiteral("Direct download from Steam. Available only for some items."));
+            action->setToolTip(tr("Direct download from Steam. Available only for some items."));
         else if (method.second == QStringLiteral("auto"))
-            action->setToolTip(QStringLiteral("SteamCMD first, then SteamAPI."));
+            action->setToolTip(tr("SteamCMD first, then SteamAPI."));
         choices->addAction(action);
     }
     connect(menu, &QMenu::aboutToShow, this, [this, choices] {
@@ -361,17 +362,17 @@ void Window::setupDownloads() {
             [this](const QModelIndex &index) { openFolder(queueFolder(queue.items[index.row()].id)); });
     connect(queueView->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
         const auto ids = selected(queueView, &queue);
-        details->setText(QStringLiteral("Select an item for details."));
+        details->setText(tr("Select an item for details."));
         if (!ids.isEmpty())
             if (const auto *i = queue.get(ids.first()))
                 details->setText(i->error.isEmpty() ? i->title + QStringLiteral(" · ") + i->id : i->error);
     });
     auto *queueMenu = new QMenu(ui->manualQueueTools);
     ui->manualQueueTools->setMenu(queueMenu);
-    auto *remove = queueMenu->addAction(QStringLiteral("Remove selected\tDelete"), this,
+    auto *remove = queueMenu->addAction(tr("Remove selected\tDelete"), this,
                                         [this] { removeQueue(queueView); });
     queueMenu->addSeparator();
-    auto *retry = queueMenu->addAction(QStringLiteral("Retry failed"), this, &Window::retryFailed);
+    auto *retry = queueMenu->addAction(tr("Retry failed"), this, &Window::retryFailed);
     connect(queueMenu, &QMenu::aboutToShow, this, [this, remove, retry] {
         const bool idle = !engine.busy && !diskBusy && engine.resolving == 0;
         const bool removable = !diskBusy && engine.resolving == 0;
@@ -416,14 +417,14 @@ void Window::queueLinks(const QString &text) {
 void Window::addText(const QString &text) {
     const auto ids = parseIds(text);
     if (ids.isEmpty()) {
-        activity->setText(QStringLiteral("Enter a Workshop link or item ID."));
+        activity->setText(tr("Enter a Workshop link or item ID."));
         return;
     }
     const auto newItems = std::count_if(ids.cbegin(), ids.cend(),
                                         [this](const QString &id) { return queue.get(id) == nullptr; });
     if (newItems + queue.items.size() > 10000) {
-        QMessageBox::warning(this, QStringLiteral("Queue limit"),
-                             QStringLiteral("The queue can hold up to 10,000 items."));
+        QMessageBox::warning(this, tr("Queue limit"),
+                             tr("The queue can hold up to 10,000 items."));
         return;
     }
     QStringList fresh;
@@ -438,7 +439,7 @@ void Window::addText(const QString &text) {
     if (!fresh.isEmpty())
         engine.resolve(fresh);
     else
-        activity->setText(QStringLiteral("Already in queue."));
+        activity->setText(tr("Already in queue."));
     engine.persist();
     input->clear();
     refresh();
@@ -456,23 +457,21 @@ void Window::refresh() {
         if (i.status == QStringLiteral("Downloading") || i.status == QStringLiteral("Verifying"))
             current = &i;
     }
-    summary->setText(QStringLiteral("%1 in queue · %2 ready%3")
-                         .arg(queue.items.size())
-                         .arg(ready)
-                         .arg(failed ? QStringLiteral(" · %1 failed").arg(failed) : QString()));
-    browserCount->setText(failed ? QStringLiteral("%1 ready · %2 failed").arg(ready).arg(failed)
-                                 : QStringLiteral("%1 ready").arg(ready));
+    summary->setText(failed ? tr("%1 in queue · %2 ready · %3 failed").arg(queue.items.size()).arg(ready).arg(failed)
+                            : tr("%1 in queue · %2 ready").arg(queue.items.size()).arg(ready));
+    browserCount->setText(failed ? tr("%1 ready · %2 failed").arg(ready).arg(failed)
+                                 : tr("%1 ready").arg(ready));
     const bool canModifyQueue = !engine.busy && !diskBusy && engine.resolving == 0;
     startButton->setEnabled(canModifyQueue && ready > 0);
     browserStart->setEnabled(canModifyQueue && (ready > 0 || queue.items.isEmpty()));
-    browserStart->setText(queue.items.isEmpty() ? QStringLiteral("Add links…")
-                                                : QStringLiteral("Download queue"));
+    browserStart->setText(queue.items.isEmpty() ? tr("Add links…")
+                                                : tr("Download queue"));
     const bool emptyQueue = queue.items.isEmpty();
     ui->emptyTitle->setVisible(emptyQueue);
     const bool pendingStart = !downloadWhenReady.isEmpty();
     cancelButton->setEnabled(engine.busy || pendingStart);
     browserCancel->setEnabled(engine.busy || pendingStart);
-    browserCancel->setText(engine.busy ? QStringLiteral("Cancel downloads") : QStringLiteral("Cancel start"));
+    browserCancel->setText(engine.busy ? tr("Cancel downloads") : tr("Cancel start"));
     stopButton->setEnabled(engine.busy);
     stopButton->setChecked(engine.stopAfter);
     const auto browserIds = selected(browserQueue, &queue);
@@ -485,8 +484,8 @@ void Window::refresh() {
     browserSelected->setVisible(!browserIds.isEmpty());
     browserRemove->setVisible(!browserIds.isEmpty());
     browserSelected->setToolTip(selectedReady
-                                    ? QStringLiteral("Download the ready items in your selection")
-                                    : QStringLiteral("Select ready items, or choose Retry failed."));
+                                    ? tr("Download the ready items in your selection")
+                                    : tr("Select ready items, or choose Retry failed."));
     browserRemove->setEnabled(!diskBusy && engine.resolving == 0 && !browserIds.isEmpty());
     bool retryable = false;
     for (const auto &item : queue.items)
@@ -513,15 +512,18 @@ void Window::refresh() {
                        current && current->progress >= 0 ? current->progress : -1);
     if (closeRequested && !engine.busy && !diskBusy)
         QTimer::singleShot(0, this, [this] { close(); });
-    tabs->setTabText(2, QStringLiteral("Mods (%1)").arg(library.items.size()));
-    tabs->setTabText(1, queue.items.isEmpty() ? QStringLiteral("Downloads")
-                                              : QStringLiteral("Downloads (%1)").arg(queue.items.size()));
-    ui->downloadTabs->setTabText(0, queue.items.isEmpty() ? QStringLiteral("Queue")
-                                                          : QStringLiteral("Queue (%1)").arg(queue.items.size()));
+    const auto workshopMods = std::count_if(library.items.cbegin(), library.items.cend(), [](const Item &item) {
+        return workshopSupport(item.appId) == WorkshopSupport::Available;
+    });
+    tabs->setTabText(2, tr("Mods (%1)").arg(workshopMods));
+    tabs->setTabText(1, queue.items.isEmpty() ? tr("Downloads")
+                                              : tr("Downloads (%1)").arg(queue.items.size()));
+    ui->downloadTabs->setTabText(0, queue.items.isEmpty() ? tr("Queue")
+                                                          : tr("Queue (%1)").arg(queue.items.size()));
     ui->browserDownloads->setTabText(0, ui->downloadTabs->tabText(0));
     syncHistoryActions();
-    ui->accountStatus->setText(engine.username.isEmpty() ? QStringLiteral("Downloading anonymously")
-                                                         : QStringLiteral("Signed in as %1").arg(engine.username));
+    ui->accountStatus->setText(engine.username.isEmpty() ? tr("Downloading anonymously")
+                                                         : tr("Signed in as %1").arg(engine.username));
     ui->accountButton->setEnabled(!engine.busy && !diskBusy);
     syncBrowser();
     maybeStartDownloads();
@@ -550,8 +552,8 @@ void Window::maybeStartDownloads() {
                     unprompted << gameName(app);
                 }
             if (!unprompted.isEmpty() &&
-                QMessageBox::question(this, QStringLiteral("Sign in to Steam?"),
-                                      QStringLiteral("Anonymous downloads failed before for %1. Sign in with an "
+                QMessageBox::question(this, tr("Sign in to Steam?"),
+                                      tr("Anonymous downloads failed before for %1. Sign in with an "
                                                      "account that owns the game?")
                                           .arg(unprompted.join(QStringLiteral(", ")))) == QMessageBox::Yes)
                 accountDialog();
@@ -565,26 +567,26 @@ void Window::maybeStartDownloads() {
     });
 }
 void Window::importList() {
-    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Import Workshop links"), {},
-                                                      QStringLiteral("Text files (*.txt);;All files (*)"));
+    const QString path = QFileDialog::getOpenFileName(this, tr("Import Workshop links"), {},
+                                                      tr("Text files (*.txt);;All files (*)"));
     if (path.isEmpty())
         return;
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly) || file.size() > 4 * 1024 * 1024) {
-        QMessageBox::warning(this, QStringLiteral("Import failed"),
-                             QStringLiteral("Choose a readable text file smaller than 4 MB."));
+        QMessageBox::warning(this, tr("Import failed"),
+                             tr("Choose a readable text file smaller than 4 MB."));
         return;
     }
     addText(QString::fromUtf8(file.readAll()));
 }
 void Window::exportList() {
     if (queue.items.isEmpty()) {
-        activity->setText(QStringLiteral("The queue is empty."));
+        activity->setText(tr("The queue is empty."));
         return;
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Export queue"),
+    const QString path = QFileDialog::getSaveFileName(this, tr("Export queue"),
                                                       QStringLiteral("Workshop-links.txt"),
-                                                      QStringLiteral("Text files (*.txt)"));
+                                                      tr("Text files (*.txt)"));
     if (path.isEmpty())
         return;
     QByteArray bytes;
@@ -592,14 +594,14 @@ void Window::exportList() {
         bytes += workshopUrl(i.id).toUtf8() + '\n';
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
-        QMessageBox::warning(this, QStringLiteral("Export failed"), file.errorString());
+        QMessageBox::warning(this, tr("Export failed"), file.errorString());
 }
 void Window::collectionImport() {
     QInputDialog dialog(this);
-    dialog.setWindowTitle(QStringLiteral("Import collection"));
-    dialog.setLabelText(QStringLiteral("Collection URL or ID"));
+    dialog.setWindowTitle(tr("Import collection"));
+    dialog.setLabelText(tr("Collection URL or ID"));
     dialog.setInputMode(QInputDialog::TextInput);
-    dialog.setOkButtonText(QStringLiteral("Review collection"));
+    dialog.setOkButtonText(tr("Review collection"));
     if (browserIsCollection)
         dialog.setTextValue(web->url().toString());
     dialog.resize(dialog.sizeHint().expandedTo(QSize(480, 0)));
@@ -645,15 +647,15 @@ void Window::showLog() {
     connect(form.copy, &QPushButton::clicked, dialog,
             [view] { QApplication::clipboard()->setText(view->toPlainText()); });
     connect(form.save, &QPushButton::clicked, dialog, [this, view] {
-        const auto path = QFileDialog::getSaveFileName(this, QStringLiteral("Save activity log"),
+        const auto path = QFileDialog::getSaveFileName(this, tr("Save activity log"),
                                                        QStringLiteral("WorkshopDL-activity.txt"),
-                                                       QStringLiteral("Text files (*.txt)"));
+                                                       tr("Text files (*.txt)"));
         if (path.isEmpty())
             return;
         QSaveFile file(path);
         const auto bytes = view->toPlainText().toUtf8();
         if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
-            QMessageBox::warning(this, QStringLiteral("Save failed"), file.errorString());
+            QMessageBox::warning(this, tr("Save failed"), file.errorString());
     });
     connect(form.close, &QPushButton::clicked, dialog, &QDialog::accept);
     dialog->show();

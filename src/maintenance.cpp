@@ -35,15 +35,16 @@ void Engine::sampleTransfer() {
         return;
     const qint64 elapsed = attemptClock.elapsed();
     const qint64 seconds = elapsed / 1000;
-    const QString stage = phase == QStringLiteral("commit")  ? QStringLiteral("Saving")
-                          : phase == QStringLiteral("login") ? QStringLiteral("Signing in")
-                                                             : QStringLiteral("Downloading");
+    const QString stage = phase == QStringLiteral("commit")  ? tr("Saving")
+                          : phase == QStringLiteral("login") ? tr("Signing in")
+                                                             : tr("Downloading");
     QString text =
-        QStringLiteral("%1 · %2:%3").arg(stage).arg(seconds / 60).arg(seconds % 60, 2, 10, QLatin1Char('0'));
+        tr("%1 · %2:%3").arg(stage).arg(seconds / 60).arg(seconds % 60, 2, 10, QLatin1Char('0'));
     if (runTotal > 1)
-        text.prepend(QStringLiteral("Item %1 of %2 · ")
-                         .arg(qMin(succeededCount + failedCount + int(sessionDone.size()) + 1, runTotal))
-                         .arg(runTotal));
+        text = tr("Item %1 of %2 · %3")
+                   .arg(qMin(succeededCount + failedCount + int(sessionDone.size()) + 1, runTotal))
+                   .arg(runTotal)
+                   .arg(text);
     if (transferBytes >= 0 && phase != QStringLiteral("commit") && phase != QStringLiteral("login")) {
         text += QStringLiteral(" · %1").arg(sizeText(transferBytes));
         if (transferBytes != lastBytes) {
@@ -57,10 +58,11 @@ void Engine::sampleTransfer() {
         if (!transferSpeed.isEmpty())
             text += QStringLiteral(" · ") + transferSpeed;
     }
-    if ((phase == QStringLiteral("download") || phase == QStringLiteral("http")) &&
-        elapsed - lastOutput > 180000)
-        text += QStringLiteral(" · No recent activity - retry or cancel");
-    emit transferStatus(text);
+    const bool stalled = (phase == QStringLiteral("download") || phase == QStringLiteral("http")) &&
+                         elapsed - lastOutput > 180000;
+    if (stalled)
+        text = tr("%1 · No recent activity - retry or cancel").arg(text);
+    emit transferStatus(text, stalled);
     if ((phase != QStringLiteral("download") && phase != QStringLiteral("login")) || sampling ||
         process.state() != QProcess::Running || (lastFolderSample > 0 && elapsed - lastFolderSample < 5000))
         return;
@@ -114,7 +116,7 @@ void Engine::recordAttempt(const QString &result, const QString &error) {
                     {QStringLiteral("result"), result},
                     {QStringLiteral("method"), attemptMethod},
                     {QStringLiteral("seconds"), attemptSeconds >= 0 ? attemptSeconds : attemptClock.elapsed() / 1000},
-                    {QStringLiteral("path"), QDir(root).filePath(item->appId + QLatin1Char('/') + item->id)},
+                    {QStringLiteral("path"), downloadTarget(*item)},
                     {QStringLiteral("error"), scrub(error, hidden)}};
     const QString path = dataRoot() + QStringLiteral("/history.jsonl");
     QFile file(path);
@@ -220,18 +222,18 @@ void Window::setupHistory() {
             navigate(QUrl(workshopUrl(rows.first().id)));
     });
     connect(ui->exportLogButton, &QPushButton::clicked, this, [this] {
-        const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Export log"),
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export log"),
                                                           QStringLiteral("WorkshopDL-log.txt"));
         if (path.isEmpty())
             return;
         QSaveFile file(path);
         const auto bytes = engine.diagnostics().toUtf8();
         if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
-            QMessageBox::warning(this, QStringLiteral("Export failed"), file.errorString());
+            QMessageBox::warning(this, tr("Export failed"), file.errorString());
     });
     connect(ui->historyClear, &QPushButton::clicked, this, [this] {
-        if (QMessageBox::question(this, QStringLiteral("Clear history"),
-                                  QStringLiteral("Clear the download history? Downloaded files are kept.")) !=
+        if (QMessageBox::question(this, tr("Clear history"),
+                                  tr("Clear the download history? Downloaded files are kept.")) !=
             QMessageBox::Yes)
             return;
         QFile::remove(dataRoot() + QStringLiteral("/history.jsonl"));
@@ -239,14 +241,17 @@ void Window::setupHistory() {
         historyModel->reload();
     });
     connect(ui->historySearch, &QLineEdit::textChanged, fullHistory, &HistoryFilter::setSearch);
+    ui->historyResult->setItemData(1, QStringLiteral("Completed"));
+    ui->historyResult->setItemData(2, QStringLiteral("Failed"));
+    ui->historyResult->setItemData(3, QStringLiteral("Cancelled"));
     connect(ui->historyResult, &QComboBox::currentIndexChanged, this, [this](int index) {
-        fullHistory->setResult(index == 0 ? QString() : ui->historyResult->itemText(index));
+        fullHistory->setResult(ui->historyResult->itemData(index).toString());
     });
     const auto sync = [this] {
         const int visible = fullHistory->rowCount();
         ui->historySummary->setText(historyModel->rowCount() == 0
-                                        ? QStringLiteral("No downloads recorded yet.")
-                                        : QStringLiteral("%1 of %2 entries").arg(visible).arg(historyModel->rowCount()));
+                                        ? tr("No downloads recorded yet.")
+                                        : tr("%1 of %2 entries").arg(visible).arg(historyModel->rowCount()));
         const bool empty = panelHistory->rowCount() == 0;
         ui->browserHistory->setVisible(!empty);
         ui->browserHistoryEmpty->setVisible(empty);
@@ -335,18 +340,18 @@ void Window::historyMenu(QTableView *view, HistoryFilter *filter, const QPoint &
     if (rows.isEmpty())
         return;
     QMenu menu(this);
-    auto *open = menu.addAction(QStringLiteral("Open folder"), this, [this, rows] { openFolder(rows.first().path); });
+    auto *open = menu.addAction(tr("Open folder"), this, [this, rows] { openFolder(rows.first().path); });
     open->setEnabled(QFileInfo(rows.first().path).isDir());
-    menu.addAction(QStringLiteral("Open Workshop page"), this,
+    menu.addAction(tr("Open Workshop page"), this,
                    [this, rows] { navigate(QUrl(workshopUrl(rows.first().id))); });
-    menu.addAction(QStringLiteral("Copy link"), this, [rows] {
+    menu.addAction(tr("Copy link"), this, [rows] {
         QStringList links;
         for (const auto &row : rows)
             links << workshopUrl(row.id);
         QApplication::clipboard()->setText(links.join(QLatin1Char('\n')));
     });
     menu.addSeparator();
-    auto *again = menu.addAction(QStringLiteral("Download again"), this,
+    auto *again = menu.addAction(tr("Download again"), this,
                                  [this, view, filter] { downloadAgain(view, filter); });
     again->setEnabled(!diskBusy);
     menu.exec(view->viewport()->mapToGlobal(point));
@@ -367,7 +372,7 @@ void Window::moveDownloads(const QString &from, const QString &to) {
         return;
     diskBusy = true;
     refresh();
-    activity->setText(QStringLiteral("Moving %1 download(s)…").arg(moves.size()));
+    activity->setText(tr("Moving %n download(s)…", nullptr, int(moves.size())));
     using MoveResult = QPair<QHash<QString, QString>, QStringList>;
     auto *watcher = new QFutureWatcher<MoveResult>(this);
     connect(watcher, &QFutureWatcher<MoveResult>::finished, this, [this, watcher] {
@@ -381,9 +386,9 @@ void Window::moveDownloads(const QString &from, const QString &to) {
         diskBusy = false;
         engine.persist();
         refresh();
-        activity->setText(QStringLiteral("%1 download(s) moved.").arg(moved.size()));
+        activity->setText(tr("%n download(s) moved.", nullptr, int(moved.size())));
         if (!errors.isEmpty())
-            QMessageBox::warning(this, QStringLiteral("Some downloads were not moved"),
+            QMessageBox::warning(this, tr("Some downloads were not moved"),
                                  errors.join(QLatin1Char('\n')));
     });
     watcher->setFuture(QtConcurrent::run([moves] {
@@ -394,7 +399,7 @@ void Window::moveDownloads(const QString &from, const QString &to) {
                 continue;
             if (QFileInfo::exists(move.target) || linkedAncestor(move.source) ||
                 !QDir().mkpath(QFileInfo(move.target).absolutePath())) {
-                errors << QDir::toNativeSeparators(move.target) + QStringLiteral(" already exists or is not writable.");
+                errors << tr("%1 already exists or is not writable.").arg(QDir::toNativeSeparators(move.target));
                 continue;
             }
             if (!renamePath(move.source, move.target)) {
@@ -404,7 +409,7 @@ void Window::moveDownloads(const QString &from, const QString &to) {
                     QDir(stage).removeRecursively();
                 if (!copyTree(move.source, stage, &error) || !renamePath(stage, move.target)) {
                     QDir(stage).removeRecursively();
-                    errors << move.id + QStringLiteral(": ") + (error.isEmpty() ? QStringLiteral("Could not move the files.") : error);
+                    errors << move.id + QStringLiteral(": ") + (error.isEmpty() ? tr("Could not move the files.") : error);
                     continue;
                 }
                 QDir(move.source).removeRecursively();
@@ -424,7 +429,7 @@ void Window::recoverLibrary() {
     if (engine.busy || diskBusy || engine.resolving)
         return;
     const QString root =
-        QFileDialog::getExistingDirectory(this, QStringLiteral("Find downloaded files"), engine.root);
+        QFileDialog::getExistingDirectory(this, tr("Find downloaded files"), engine.root);
     if (root.isEmpty() || linkedAncestor(root))
         return;
     diskBusy = true;
@@ -446,7 +451,7 @@ void Window::recoverLibrary() {
         diskBusy = false;
         engine.persist();
         refresh();
-        activity->setText(QStringLiteral("%1 items found · %2 incomplete").arg(added).arg(incomplete));
+        activity->setText(tr("%n item(s) found · %1 incomplete", nullptr, added).arg(incomplete));
         engine.backfillLibrary();
     });
     watcher->setFuture(QtConcurrent::run([root] {
@@ -456,18 +461,19 @@ void Window::recoverLibrary() {
                 continue;
             QDir folder(root + QLatin1Char('/') + app);
             for (const auto &leaf : folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-                QString id = leaf;
+                QString name = leaf;
                 for (const auto &suffix : {QStringLiteral(".previous"), QStringLiteral(".partial")})
-                    if (id.endsWith(suffix))
-                        id.chop(suffix.size());
-                if (!validId(id))
+                    if (name.endsWith(suffix))
+                        name.chop(suffix.size());
+                const QString id = workshopFolderId(name);
+                if (id.isEmpty())
                     continue;
-                const QString target = folder.filePath(id), source = folder.filePath(leaf);
+                const QString target = folder.filePath(name), source = folder.filePath(leaf);
                 if (linkedAncestor(source) || linkedAncestor(target))
                     continue;
                 const bool restored = leaf.endsWith(QStringLiteral(".previous")) &&
                                       !QFileInfo::exists(target) && QDir().rename(source, target);
-                if (leaf != id && QFileInfo::exists(target) && !restored)
+                if (leaf != name && QFileInfo::exists(target) && !restored)
                     continue;
                 Item item;
                 item.id = id;
@@ -484,7 +490,7 @@ void Window::recoverLibrary() {
                 item.status = item.path == target && safeTree(target) ? QStringLiteral("Completed")
                                                                       : QStringLiteral("Incomplete");
                 if (item.status == QStringLiteral("Incomplete"))
-                    item.error = QStringLiteral("Incomplete files. Download again or remove this folder.");
+                    item.error = tr("Incomplete files. Download again or remove this folder.");
                 item.size = treeBytes(item.path);
                 found.append(item);
             }
@@ -527,12 +533,12 @@ void Window::cleanCache() {
         return false;
     });
     if (paths.isEmpty()) {
-        activity->setText(QStringLiteral("The cache is already clean."));
+        activity->setText(tr("The cache is already clean."));
         return;
     }
     if (QMessageBox::question(
-            this, QStringLiteral("Clean cache"),
-            QStringLiteral("Remove %1 cache folder(s)?\nSaved downloads are kept.").arg(paths.size())) !=
+            this, tr("Clean cache"),
+            tr("Remove %n cache folder(s)?\nSaved downloads are kept.", nullptr, int(paths.size()))) !=
         QMessageBox::Yes)
         return;
     diskBusy = true;
@@ -567,7 +573,7 @@ void Window::cleanCache() {
             } else
                 ++failed;
         }
-        return QStringLiteral("%1 freed · %2 folder(s) kept").arg(sizeText(freed)).arg(failed);
+        return tr("%1 freed · %n folder(s) kept", nullptr, failed).arg(sizeText(freed));
     }));
 }
 
@@ -575,7 +581,7 @@ void Engine::reviewDependencies(const QStringList &ids, QObject *context,
                                 std::function<void(QMap<QString, QString>, QString)> callback) {
     const QString key = webApiKey;
     if (key.isEmpty()) {
-        callback({}, QStringLiteral("Set a Steam Web API key in Settings to check required items."));
+        callback({}, tr("Set a Steam Web API key in Settings to check required items."));
         return;
     }
     struct State {
@@ -635,21 +641,21 @@ void Engine::reviewDependencies(const QStringList &ids, QObject *context,
                 details.size() != batch.size()) {
                 callback(
                     state->found,
-                    QStringLiteral("Required items could not be checked. Check the API key and connection."));
+                    tr("Required items could not be checked. Check the API key and connection."));
                 return;
             }
             for (const auto &value : details) {
                 const auto item = value.toObject();
                 const QString id = item.value(QStringLiteral("publishedfileid")).toVariant().toString();
                 if (item.value(QStringLiteral("result")).toInt() != 1) {
-                    state->error = QStringLiteral("Some required items are unavailable.");
+                    state->error = tr("Some required items are unavailable.");
                     continue;
                 }
                 const bool collection = item.value(QStringLiteral("file_type")).toInt() == 2 ||
                                         item.value(QStringLiteral("filetype")).toInt() == 2;
                 if (!state->roots.contains(id)) {
                     if (collection)
-                        state->error = QStringLiteral("A required collection must be imported separately.");
+                        state->error = tr("A required collection must be imported separately.");
                     else
                         state->found.insert(id, item.value(QStringLiteral("title")).toString(id));
                 }
@@ -661,7 +667,7 @@ void Engine::reviewDependencies(const QStringList &ids, QObject *context,
                     if (!validId(childId) || state->visited.contains(childId))
                         continue;
                     if (state->visited.size() >= 5000) {
-                        callback(state->found, QStringLiteral("Required-item limit reached (5,000)."));
+                        callback(state->found, tr("Required-item limit reached (5,000)."));
                         return;
                     }
                     state->visited.insert(childId);
@@ -679,20 +685,20 @@ void Window::addDependencies(const QStringList &ids, bool download) {
         return;
     diskBusy = true;
     refresh();
-    activity->setText(QStringLiteral("Checking required items…"));
+    activity->setText(tr("Checking required items…"));
     engine.reviewDependencies(ids, this, [this, ids, download](QMap<QString, QString> found, QString error) {
         diskBusy = false;
         refresh();
         if (found.isEmpty()) {
             if (download) {
                 if (error.isEmpty() ||
-                    QMessageBox::question(this, QStringLiteral("Required items"),
-                                          error + QStringLiteral("\nDownload anyway?")) == QMessageBox::Yes)
+                    QMessageBox::question(this, tr("Required items"),
+                                          tr("%1\nDownload anyway?").arg(error)) == QMessageBox::Yes)
                     engine.start(ids);
                 return;
             }
-            QMessageBox::information(this, QStringLiteral("Required items"),
-                                     error.isEmpty() ? QStringLiteral("No required items found.") : error);
+            QMessageBox::information(this, tr("Required items"),
+                                     error.isEmpty() ? tr("No required items found.") : error);
             return;
         }
         QDialog dialog(this);
@@ -708,7 +714,7 @@ void Window::addDependencies(const QStringList &ids, bool download) {
             row->setToolTip(workshopUrl(it.key()));
             row->setCheckState(queue.get(it.key()) || library.get(it.key()) ? Qt::Unchecked : Qt::Checked);
         }
-        buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("Add selected"));
+        buttons->button(QDialogButtonBox::Ok)->setText(tr("Add selected"));
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         if (dialog.exec() != QDialog::Accepted)
@@ -720,8 +726,8 @@ void Window::addDependencies(const QStringList &ids, bool download) {
         const auto newItems = std::count_if(selectedIds.cbegin(), selectedIds.cend(),
                                             [this](const QString &id) { return !queue.get(id); });
         if (queue.items.size() + newItems > 10000) {
-            QMessageBox::warning(this, QStringLiteral("Queue limit"),
-                                 QStringLiteral("The queue can hold up to 10,000 items."));
+            QMessageBox::warning(this, tr("Queue limit"),
+                                 tr("The queue can hold up to 10,000 items."));
             return;
         }
         if (download) {

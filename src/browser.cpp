@@ -84,10 +84,10 @@ void Window::setupBrowser() {
     auto *queueMenuButton = ui->queueMenuButton;
     auto *queueMenu = new QMenu(queueMenuButton);
     queueMenuButton->setMenu(queueMenu);
-    queueMenu->addAction(QStringLiteral("Add links…"), this, &Window::pasteMultiple);
-    queueMenu->addAction(QStringLiteral("Import collection…"), this, &Window::collectionImport);
-    queueMenu->addAction(QStringLiteral("Show history"), this, [this] { ui->browserDownloads->setCurrentIndex(1); });
-    queueMenu->addAction(QStringLiteral("Open full queue"), this, [this] { tabs->setCurrentIndex(1); });
+    queueMenu->addAction(tr("Add links…"), this, &Window::pasteMultiple);
+    queueMenu->addAction(tr("Import collection…"), this, &Window::collectionImport);
+    queueMenu->addAction(tr("Show history"), this, [this] { ui->browserDownloads->setCurrentIndex(1); });
+    queueMenu->addAction(tr("Open full queue"), this, [this] { tabs->setCurrentIndex(1); });
     configureTable(browserQueue, &queue);
     browserQueue->hideColumn(1);
     browserQueue->hideColumn(2);
@@ -180,7 +180,7 @@ void Window::setupBrowser() {
             engine.settings.setValue(QStringLiteral("lastWorkshopPage"), url.toString());
     });
     connect(web, &BrowserView::titleChanged, this, [this](const QString &title) {
-        pageTitle->setText(title.isEmpty() ? QStringLiteral("Steam Workshop") : title);
+        pageTitle->setText(title.isEmpty() ? tr("Steam Workshop") : title);
         syncBrowser();
     });
     connect(web, &BrowserView::loadingChanged, this, [this](const BrowserLoadInfo &info) {
@@ -190,7 +190,7 @@ void Window::setupBrowser() {
             browserLoadTimer.stop();
         browserError.clear();
         if (info.status() == BrowserLoadInfo::LoadStatus::Failed) {
-            browserError = QStringLiteral("Page could not load. Use Reload to try again.");
+            browserError = tr("Page could not load. Use Reload to try again.");
             appendLog(QStringLiteral("Browser: ") + info.errorString());
         }
         syncBrowser();
@@ -214,7 +214,7 @@ void Window::setupBrowser() {
         });
     });
     connect(&browserLoadTimer, &QTimer::timeout, this, [this] {
-        pageStatus->setText(QStringLiteral("Still loading. Check your connection or reload the page."));
+        pageStatus->setText(tr("Still loading. Check your connection or reload the page."));
     });
     QTimer::singleShot(0, this, [this] {
         const QUrl saved(engine.settings.value(QStringLiteral("lastWorkshopPage")).toString());
@@ -233,7 +233,7 @@ void Window::navigate(const QUrl &url) {
         return;
     if (!url.isValid() ||
         (url.scheme() != QStringLiteral("https") && url.scheme() != QStringLiteral("http"))) {
-        activity->setText(QStringLiteral("Enter an http or https web address."));
+        activity->setText(tr("Enter an http or https web address."));
         return;
     }
     tabs->setCurrentIndex(0);
@@ -247,8 +247,8 @@ void Window::syncBrowser() {
     forwardButton->setEnabled(web->canGoForward());
 
     reloadButton->setIcon(uiIcon(web->isLoading() ? QStringLiteral("stop") : QStringLiteral("reload")));
-    reloadButton->setToolTip(web->isLoading() ? QStringLiteral("Stop loading")
-                                              : QStringLiteral("Reload (F5)"));
+    reloadButton->setToolTip(web->isLoading() ? tr("Stop loading")
+                                              : tr("Reload (F5)"));
     reloadButton->setAccessibleName(reloadButton->toolTip());
     const auto ids = parseIds(web->url().toString());
     const bool valid = ids.size() == 1;
@@ -256,29 +256,29 @@ void Window::syncBrowser() {
     const bool queued = valid && queue.get(ids.first());
     const bool collection = valid && browserPreviewId == ids.first() && browserIsCollection;
     browserAdd->setEnabled(valid && !queued && !diskBusy);
-    browserAdd->setText(queued       ? QStringLiteral("In queue")
-                        : collection ? QStringLiteral("Review collection…")
-                                     : QStringLiteral("Add to queue"));
+    browserAdd->setText(queued       ? tr("In queue")
+                        : collection ? tr("Review collection…")
+                                     : tr("Add to queue"));
     const auto *pageItem = valid ? queue.get(ids.first()) : nullptr;
     const bool transferring = pageItem && (pageItem->status == QStringLiteral("Downloading") ||
                                            pageItem->status == QStringLiteral("Verifying"));
-    browserDownload->setText(collection    ? QStringLiteral("Download collection…")
-                             : engine.busy ? QStringLiteral("Download next")
-                                           : QStringLiteral("Download now"));
+    browserDownload->setText(collection    ? tr("Download collection…")
+                             : engine.busy ? tr("Download next")
+                                           : tr("Download now"));
     browserDownload->setEnabled(valid && !transferring && !diskBusy);
     if (valid) {
         const auto *item = queue.get(ids.first());
         if (collection) {
             if (!browserPreviewTitle.isEmpty())
                 pageTitle->setText(browserPreviewTitle);
-            pageStatus->setText(QStringLiteral("Collection · choose items to download."));
+            pageStatus->setText(tr("Collection · choose items to download."));
         } else
-            pageStatus->setText(item                     ? QStringLiteral("Item %1 · %2").arg(ids.first(), item->status)
-                                : library.get(ids.first()) ? QStringLiteral("Item %1 · Downloaded").arg(ids.first())
-                                                           : QStringLiteral("Item %1").arg(ids.first()));
+            pageStatus->setText(item                     ? tr("Item %1 · %2").arg(ids.first(), itemStatusText(item->status))
+                                : library.get(ids.first()) ? tr("Item %1 · Downloaded").arg(ids.first())
+                                                           : tr("Item %1").arg(ids.first()));
     } else
-        pageStatus->setText(web->isLoading() ? QStringLiteral("Loading page…")
-                                             : QStringLiteral("Open an item or collection to download it."));
+        pageStatus->setText(web->isLoading() ? tr("Loading page…")
+                                             : tr("Open an item or collection to download it."));
     if (!browserError.isEmpty())
         pageStatus->setText(browserError);
 }

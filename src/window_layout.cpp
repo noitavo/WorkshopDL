@@ -26,5 +26,4 @@ void Window::restoreTabLayout(int index) {
     const QRect available = screen()->availableGeometry();
     resize(QSize(1100, 760).boundedTo(available.size()));
     move(available.center() - rect().center());
-    setWindowState(windowState() | Qt::WindowMaximized);
 }
