@@ -1,7 +1,7 @@
 QT += core gui widgets network concurrent xml svg
 CONFIG += c++20
 CONFIG -= debug_and_release
-CONFIG += force_debug_info
+!contains(CONFIG, strip_debug_info): CONFIG += force_debug_info
 !versionAtLeast(QT_VERSION, 6.10.0):error("WorkshopDL++ requires Qt 6.10 or later.")
 !win32:error("WorkshopDL++ requires Windows.")
 !msvc:error("WorkshopDL++ requires the MSVC Qt kit.")
