@@ -2,7 +2,9 @@
 #include "steamsetupdialog.h"
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QLocale>
 #include <QStyleFactory>
+#include <QTranslator>
 #include <cwchar>
 #include <qt_windows.h>
 #include <dbghelp.h>
@@ -72,6 +74,16 @@ int main(int argc, char **argv) {
     installCrashHandler();
     const QColor windowsAccent = app.palette().color(QPalette::Accent);
     QSettings appearance(dataRoot() + QStringLiteral("/settings.ini"), QSettings::IniFormat);
+    const QString language =
+        appearance.value(QStringLiteral("appearance/language"), QStringLiteral("system")).toString();
+    const QLocale locale = language == QStringLiteral("system") ? QLocale::system() : QLocale(language);
+    QTranslator translator, qtTranslator;
+    if (language != QStringLiteral("en") &&
+        translator.load(locale, QStringLiteral("workshopdl"), QStringLiteral("_"), QStringLiteral(":/i18n"))) {
+        if (qtTranslator.load(locale, QStringLiteral("qtbase"), QStringLiteral("_"), QStringLiteral(":/i18n")))
+            app.installTranslator(&qtTranslator);
+        app.installTranslator(&translator);
+    }
     const QString style =
         appearance.value(QStringLiteral("appearance/style"), QStringLiteral("Fusion")).toString();
     if (!QApplication::setStyle(style))
@@ -121,8 +133,9 @@ int main(int argc, char **argv) {
     app.setWindowIcon(QIcon(QStringLiteral(":/branding/workshopdl.png")));
     QTemporaryFile storageProbe(dataRoot() + QStringLiteral("/.write-check-XXXXXX"));
     if (!storageProbe.open()) {
-        QMessageBox::critical(nullptr, QStringLiteral("Application folder is read-only"),
-                              QStringLiteral("Move the complete WorkshopDL++ folder to a writable location. "
+        QMessageBox::critical(nullptr, QCoreApplication::translate("Startup", "Application folder is read-only"),
+                              QCoreApplication::translate(
+                                  "Startup", "Move the complete WorkshopDL++ folder to a writable location. "
                                              "The application stores its data beside the executable."));
         return 1;
     }
@@ -147,7 +160,7 @@ int main(int argc, char **argv) {
         }
         if (!activateRunningInstance())
             QMessageBox::information(nullptr, QStringLiteral("WorkshopDL++"),
-                                     QStringLiteral("WorkshopDL++ is already running."));
+                                     QCoreApplication::translate("Startup", "WorkshopDL++ is already running."));
         return 0;
     }
     ItemModel queue(nullptr, 10000), library;

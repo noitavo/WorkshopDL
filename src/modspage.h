@@ -24,6 +24,7 @@ class ModsPage : public QWidget {
     void busyChanged(bool busy);
     void navigateRequested(const QUrl &url);
     void status(const QString &text);
+    void workshopAvailabilityChanged();
     void log(const QString &text);
     void downloadRequested(const QStringList &ids);
     void queueRequested(const QStringList &ids);
@@ -46,7 +47,7 @@ class ModsPage : public QWidget {
     QHash<QString, QString> discovered;
     QHash<QString, QPixmap> art;
     QIcon placeholderIcon, allGamesIcon;
-    QSet<QString> artPending, namesRequested, pendingUpdates;
+    QSet<QString> artPending, workshopLookups, pendingWorkshopLookups, pendingUpdates;
     QList<StoreGame> storeResults;
     QString currentGame, previewUrl, shownGame, gameFolderText, modFolderText;
     QStringList gameSignature;
@@ -61,6 +62,7 @@ class ModsPage : public QWidget {
 
     void scheduleReload();
     void rebuildGames();
+    void checkWorkshop(const QString &id);
     void addGameRow(const QString &id, const QString &name, int mods, int updates, bool store);
     void addSection(const QString &title);
     void updateEmptyState();

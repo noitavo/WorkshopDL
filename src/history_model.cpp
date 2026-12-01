@@ -120,7 +120,7 @@ QVariant HistoryModel::data(const QModelIndex &index, int role) const {
     const auto &entry = entries[index.row()];
     if (role == Qt::ToolTipRole) {
         QStringList lines{entry.title.isEmpty() ? entry.id : entry.title,
-                          entry.time.toString(QStringLiteral("yyyy-MM-dd HH:mm")), entry.result};
+                          entry.time.toString(QStringLiteral("yyyy-MM-dd HH:mm")), itemStatusText(entry.result)};
         lines << (entry.error.isEmpty() ? entry.path : entry.error);
         return lines.join(QLatin1Char('\n'));
     }
@@ -146,7 +146,7 @@ QVariant HistoryModel::data(const QModelIndex &index, int role) const {
     case 1:
         return entry.title.isEmpty() ? entry.id : entry.title;
     case 2:
-        return entry.result;
+        return itemStatusText(entry.result);
     case 3:
         return entry.method;
     case 4:

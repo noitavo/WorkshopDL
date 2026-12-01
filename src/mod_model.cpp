@@ -63,7 +63,7 @@ QVariant ModListModel::data(const QModelIndex &index, int role) const {
     case 3:
         return entry.size > 0 ? sizeText(entry.size) : QString();
     case 4:
-        return entry.status;
+        return itemStatusText(entry.status);
     }
     return {};
 }

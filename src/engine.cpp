@@ -127,7 +127,7 @@ void Engine::beginSessionItem(const QString &id) {
         item->status = QStringLiteral("Downloading");
         item->progress = -1;
         queue->changed(id);
-        emit activity(QStringLiteral("Downloading · ") + (item->title.isEmpty() ? id : item->title));
+        emit activity(tr("Downloading · %1").arg(item->title.isEmpty() ? id : item->title));
     }
 }
 void Engine::abortSession(const QString &error) {
@@ -275,10 +275,10 @@ void Engine::resolve(const QStringList &ids) {
                 queue->changed(id);
             }
             persist();
-            emit activity(resolving ? QStringLiteral("Reading Workshop details…") : QStringLiteral("Ready"));
+            emit activity(resolving ? tr("Reading Workshop details…") : itemStatusText(QStringLiteral("Ready")));
         });
     }
-    emit activity(QStringLiteral("Reading Workshop details…"));
+    emit activity(tr("Reading Workshop details…"));
 }
 void Engine::start(const QStringList &only) {
     if (busy)
@@ -299,7 +299,7 @@ void Engine::start(const QStringList &only) {
             validId(i.appId))
             runIds.append(i.id);
     if (runIds.isEmpty()) {
-        emit activity(QStringLiteral("Add items or retry failed entries first."));
+        emit activity(tr("Add items or retry failed entries first."));
         return;
     }
     runTotal = int(runIds.size());
@@ -379,9 +379,9 @@ void Engine::updateSteamcmd() {
     ++setupAttempts;
     outputBuffer.clear();
     lineBuffer.clear();
-    const QString text = QStringLiteral("Preparing SteamCMD…");
+    const QString text = tr("Preparing SteamCMD…");
     emit setupProgress(text);
-    emit activity(QStringLiteral("Preparing SteamCMD…"));
+    emit activity(text);
     if (linkedAncestor(QFileInfo(steamExe).absolutePath())) {
         finishSetup(QStringLiteral("SteamCMD folder must not contain directory links."));
         return;
@@ -409,9 +409,9 @@ void Engine::finishSetup(const QString &error) {
     } else
         emit message(error);
     finishRun();
-    emit activity(steamReady  ? QStringLiteral("Ready")
-                  : cancelled ? QStringLiteral("SteamCMD setup cancelled.")
-                              : QStringLiteral("SteamCMD setup failed. Retry setup."));
+    emit activity(steamReady  ? itemStatusText(QStringLiteral("Ready"))
+                  : cancelled ? tr("SteamCMD setup cancelled.")
+                              : tr("SteamCMD setup failed. Retry setup."));
 }
 void Engine::bootstrap() {
     settings.setValue(QStringLiteral("steamcmdSetupPending"), true);
@@ -421,8 +421,8 @@ void Engine::bootstrap() {
     steamReady = false;
     setupAttempts = 0;
     phase = QStringLiteral("download");
-    emit setupProgress(QStringLiteral("Downloading SteamCMD…"));
-    emit activity(QStringLiteral("Downloading SteamCMD…"));
+    emit setupProgress(tr("Downloading SteamCMD…"));
+    emit activity(tr("Downloading SteamCMD…"));
     const QString toolDir = dataRoot() + QStringLiteral("/steamcmd");
     if (!QDir().mkpath(toolDir)) {
         finishSetup(QStringLiteral("Cannot create SteamCMD folder."));
@@ -467,10 +467,10 @@ void Engine::bootstrap() {
             return;
         }
         phase = QStringLiteral("extract");
-        emit setupProgress(QStringLiteral("Installing SteamCMD…"));
+        emit setupProgress(tr("Installing SteamCMD…"));
         outputBuffer.clear();
         lineBuffer.clear();
-        emit activity(QStringLiteral("Setting up SteamCMD…"));
+        emit activity(tr("Setting up SteamCMD…"));
         process.setWorkingDirectory(toolDir);
         timeout.start(120000);
         process.start(qEnvironmentVariable("SystemRoot", QStringLiteral("C:/Windows")) +
@@ -587,7 +587,7 @@ void Engine::launch() {
             args << QStringLiteral("validate");
     }
     args << QStringLiteral("+quit");
-    emit activity(QStringLiteral("Connecting · ") + (i->title.isEmpty() ? i->id : i->title));
+    emit activity(tr("Connecting · %1").arg(i->title.isEmpty() ? i->id : i->title));
     emit message(sessionIds.size() > 1
                      ? QStringLiteral("Downloading %1 items in one SteamCMD session").arg(sessionIds.size())
                      : QStringLiteral("Downloading %1 for %2%3")
@@ -716,9 +716,9 @@ void Engine::handleLine(const QString &raw) {
             queue->changed(active);
         }
     if (line.contains(QStringLiteral("Logging in"), Qt::CaseInsensitive))
-        emit activity(QStringLiteral("Signing in to Steam…"));
+        emit activity(tr("Signing in to Steam…"));
     if (line.contains(QStringLiteral("Waiting for confirmation"), Qt::CaseInsensitive))
-        emit activity(QStringLiteral("Approve the sign-in in Steam Mobile."));
+        emit activity(tr("Approve the sign-in in Steam Mobile."));
 }
 void Engine::finished(int exitCode, QProcess::ExitStatus status) {
     timeout.stop();
@@ -828,6 +828,22 @@ void Engine::finished(int exitCode, QProcess::ExitStatus status) {
     }
     next();
 }
+QString Engine::downloadTarget(const Item &item) const {
+    const QDir gameFolder(QDir(root).absoluteFilePath(item.appId));
+    QString folderName = settings.value(QStringLiteral("useModNameForDownloads")).toBool()
+                             ? workshopFolderName(item.title, item.id)
+                             : item.id;
+    if (const auto *saved = library->get(item.id); saved && !saved->path.isEmpty()) {
+        const QFileInfo previous(saved->path);
+        const QString suffix = previous.suffix();
+        const bool staged = suffix == QStringLiteral("partial") || suffix == QStringLiteral("previous");
+        const QString name = staged ? previous.completeBaseName() : previous.fileName();
+        if (previous.absolutePath().compare(gameFolder.absolutePath(), Qt::CaseInsensitive) == 0 &&
+            workshopFolderId(name) == item.id)
+            folderName = name;
+    }
+    return gameFolder.absoluteFilePath(folderName);
+}
 void Engine::commit() {
     phase = QStringLiteral("commit");
     auto *i = queue->get(active);
@@ -837,14 +853,13 @@ void Engine::commit() {
     }
     i->status = QStringLiteral("Verifying");
     queue->changed(active);
-    emit activity(QStringLiteral("Verifying and saving · ") + i->title);
+    emit activity(tr("Verifying and saving · %1").arg(i->title));
     const Item item = *i;
     const QString source = directSource.isEmpty() ? QFileInfo(steamExe).absolutePath() +
                                                         QStringLiteral("/steamapps/workshop/content/") +
                                                         item.appId + QLatin1Char('/') + item.id
                                                   : directSource;
-    const QString target =
-        QDir(root).absolutePath() + QLatin1Char('/') + item.appId + QLatin1Char('/') + item.id;
+    const QString target = downloadTarget(item);
     const QString directStage = directSource;
     const bool dropSteamCopy =
         directStage.isEmpty() && settings.value(QStringLiteral("removeSteamCopy"), false).toBool();
@@ -984,7 +999,7 @@ void Engine::cancel() {
                 process.kill();
         });
     } else if (!bootstrapping && phase != QStringLiteral("commit"))
-        emit activity(QStringLiteral("Stopping after the current file operation…"));
+        emit activity(tr("Stopping after the current file operation…"));
 }
 void Engine::retryCurrent() {
     if (!busy || bootstrapping || active.isEmpty() ||
@@ -1012,13 +1027,13 @@ void Engine::finishRun() {
     sessionIds.clear();
     sessionResults.clear();
     timeout.stop();
-    emit transferStatus({});
+    emit transferStatus({}, false);
     password.clear();
     persist();
-    emit activity(QStringLiteral("%1 · %2 completed, %3 failed")
-                      .arg(cancelled   ? QStringLiteral("Stopped")
-                           : stopAfter ? QStringLiteral("Stopped after current item")
-                                       : QStringLiteral("Finished"))
+    emit activity(tr("%1 · %2 completed, %3 failed")
+                      .arg(cancelled   ? tr("Stopped")
+                           : stopAfter ? tr("Stopped after current item")
+                                       : tr("Finished"))
                       .arg(succeededCount)
                       .arg(failedCount));
     stopAfter = false;

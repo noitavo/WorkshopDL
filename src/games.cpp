@@ -47,6 +47,16 @@ QString gameRulesPath() {
 QString gameNamesPath() {
     return dataRoot() + QStringLiteral("/cache/games.json");
 }
+const QJsonArray &bundledGameRules() {
+    static const auto rules = readObject(QStringLiteral(":/data/games.json")).value(QStringLiteral("games")).toArray();
+    return rules;
+}
+void loadGameNames(Catalog &c) {
+    if (!c.namesLoaded) {
+        c.names = readObject(gameNamesPath());
+        c.namesLoaded = true;
+    }
+}
 GameProfile parseProfile(const QJsonObject &object) {
     return {object.value(QStringLiteral("id")).toString(),
             object.value(QStringLiteral("name")).toString(),
@@ -82,16 +92,30 @@ QList<GameProfile> gameProfiles() {
     QMutexLocker locker(&c.lock);
     if (!c.profilesLoaded) {
         c.profiles.clear();
-        mergeProfiles(c.profiles,
-                      readObject(QStringLiteral(":/data/games.json")).value(QStringLiteral("games")).toArray());
+        mergeProfiles(c.profiles, bundledGameRules());
         mergeProfiles(c.profiles, readObject(gameRulesPath()).value(QStringLiteral("games")).toArray());
         c.profilesLoaded = true;
     }
     return c.profiles;
 }
-bool hasProfile(const QString &id) {
-    const auto profiles = gameProfiles();
-    return std::any_of(profiles.cbegin(), profiles.cend(), [&id](const GameProfile &p) { return p.id == id; });
+WorkshopSupport workshopSupport(const QString &id) {
+    static const auto bundled = [] {
+        QSet<QString> ids;
+        for (const auto &row : bundledGameRules())
+            ids.insert(row.toObject().value(QStringLiteral("id")).toString());
+        return ids;
+    }();
+    if (id.isEmpty())
+        return WorkshopSupport::Unavailable;
+    if (bundled.contains(id))
+        return WorkshopSupport::Available;
+    auto &c = catalog();
+    QMutexLocker locker(&c.lock);
+    loadGameNames(c);
+    const auto value = c.names.value(id).toObject().value(QStringLiteral("workshop"));
+    if (!value.isBool())
+        return WorkshopSupport::Unknown;
+    return value.toBool() ? WorkshopSupport::Available : WorkshopSupport::Unavailable;
 }
 GameProfile profileFor(const QString &id) {
     for (const auto &p : gameProfiles())
@@ -107,9 +131,10 @@ GameProfile profileFor(const QString &id) {
 }
 QString supportLevel(const GameProfile &profile) {
     if (!profile.activation.isEmpty())
-        return QStringLiteral("Full");
-    return profile.format == QStringLiteral("manual") ? QStringLiteral("Download only")
-                                                      : QStringLiteral("Install");
+        return QCoreApplication::translate("GameSupport", "Full");
+    return profile.format == QStringLiteral("manual")
+               ? QCoreApplication::translate("GameSupport", "Download only")
+               : QCoreApplication::translate("GameSupport", "Install");
 }
 bool saveGameRule(const GameProfile &profile, QString *error) {
     auto &c = catalog();
@@ -129,23 +154,30 @@ bool saveGameRule(const GameProfile &profile, QString *error) {
 QString knownGameName(const QString &id) {
     auto &c = catalog();
     QMutexLocker locker(&c.lock);
-    if (!c.namesLoaded) {
-        c.names = readObject(gameNamesPath());
-        c.namesLoaded = true;
-    }
+    loadGameNames(c);
     return c.names.value(id).toObject().value(QStringLiteral("name")).toString();
 }
 QString knownGameImage(const QString &id) {
-    knownGameName(id);
     auto &c = catalog();
     QMutexLocker locker(&c.lock);
+    loadGameNames(c);
     return c.names.value(id).toObject().value(QStringLiteral("image")).toString();
 }
-void rememberGame(const QString &id, const QString &name, const QString &image) {
-    knownGameName(id);
+void rememberGame(const QString &id, const QString &name, const QString &image, WorkshopSupport workshop) {
     auto &c = catalog();
     QMutexLocker locker(&c.lock);
-    c.names.insert(id, QJsonObject{{QStringLiteral("name"), name}, {QStringLiteral("image"), image}});
+    loadGameNames(c);
+    const auto previous = c.names.value(id).toObject();
+    auto data = previous;
+    if (!name.isEmpty())
+        data.insert(QStringLiteral("name"), name);
+    if (!image.isEmpty())
+        data.insert(QStringLiteral("image"), image);
+    if (workshop != WorkshopSupport::Unknown)
+        data.insert(QStringLiteral("workshop"), workshop == WorkshopSupport::Available);
+    if (data == previous)
+        return;
+    c.names.insert(id, data);
     QDir().mkpath(QFileInfo(gameNamesPath()).absolutePath());
     writeJson(gameNamesPath(), QJsonDocument(c.names));
 }

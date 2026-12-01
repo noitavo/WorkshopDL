@@ -13,7 +13,8 @@ void showAboutDialog(QWidget *parent) {
     auto *notices = form.notices;
     auto *buttons = form.buttons;
     title->setText(QStringLiteral("WorkshopDL++ %1").arg(QCoreApplication::applicationVersion()));
-    form.qtVersion->setText(QStringLiteral("Built with Qt %1 (64-bit)").arg(QString::fromLatin1(qVersion())));
+    form.qtVersion->setText(QCoreApplication::translate("AboutDialog", "Built with Qt %1 (64-bit)")
+                                .arg(QString::fromLatin1(qVersion())));
     QObject::connect(form.aboutQt, &QPushButton::clicked, &dialog,
                      [&dialog] { QMessageBox::aboutQt(&dialog); });
     QObject::connect(notices, &QPushButton::clicked, &dialog, [] {
@@ -38,7 +39,7 @@ void Window::showGettingStarted() {
 void Window::createMenus() {
     auto *folderMenuBar = new QMenuBar(menuBar());
     folderMenuBar->setNativeMenuBar(false);
-    auto *downloadsFolder = folderMenuBar->addAction(QStringLiteral("Downloads folder"));
+    auto *downloadsFolder = folderMenuBar->addAction(tr("Downloads folder"));
     downloadsFolder->setObjectName(QStringLiteral("downloadsFolder"));
     menuBar()->setCornerWidget(folderMenuBar, Qt::TopRightCorner);
     const auto openDownloads = [this] {
@@ -78,7 +79,7 @@ void Window::createMenus() {
         if (!ids.isEmpty())
             addDependencies(ids);
         else
-            activity->setText(QStringLiteral("Select queue items first."));
+            activity->setText(tr("Select queue items first."));
     });
     setupDownloadMethods();
     connect(accountAction, &QAction::triggered, this, &Window::accountDialog);

@@ -338,6 +338,33 @@
                </item>
               </widget>
              </item>
+             <item row="2" column="0">
+              <widget class="QLabel" name="folderNamingLabel">
+               <property name="text">
+                <string>Workshop folder names</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="buddy">
+                <cstring>folderNaming</cstring>
+               </property>
+              </widget>
+             </item>
+             <item row="2" column="1">
+              <widget class="QComboBox" name="folderNaming">
+               <item>
+                <property name="text">
+                 <string>Mod ID</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>Mod name (with ID)</string>
+                </property>
+               </item>
+              </widget>
+             </item>
             </layout>
            </item>
            <item>
@@ -657,6 +684,35 @@
           <item row="2" column="1">
            <widget class="QPushButton" name="themeAccent" />
           </item>
+          <item row="3" column="0">
+           <widget class="QLabel" name="languageLabel">
+            <property name="text">
+             <string>&amp;Language:</string>
+            </property>
+            <property name="buddy">
+             <cstring>language</cstring>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="1">
+           <widget class="QComboBox" name="language">
+            <item>
+             <property name="text">
+              <string>System</string>
+             </property>
+            </item>
+            <item>
+             <property name="text">
+              <string notr="true">English</string>
+             </property>
+            </item>
+            <item>
+             <property name="text">
+              <string notr="true">简体中文</string>
+             </property>
+            </item>
+           </widget>
+          </item>
          </layout>
         </widget>
        </item>
@@ -710,6 +766,7 @@
   <tabstop>directory</tabstop>
   <tabstop>choose</tabstop>
   <tabstop>method</tabstop>
+  <tabstop>folderNaming</tabstop>
   <tabstop>validate</tabstop>
   <tabstop>checkMods</tabstop>
   <tabstop>dependencies</tabstop>
@@ -722,6 +779,11 @@
   <tabstop>updates</tabstop>
   <tabstop>repair</tabstop>
   <tabstop>cookies</tabstop>
+  <tabstop>themeStyle</tabstop>
+  <tabstop>themeColors</tabstop>
+  <tabstop>themeAccent</tabstop>
+  <tabstop>language</tabstop>
+  <tabstop>defaultAccent</tabstop>
   <tabstop>buttons</tabstop>
  </tabstops>
  <resources />

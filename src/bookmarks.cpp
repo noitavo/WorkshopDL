@@ -45,7 +45,7 @@ void Window::fillBookmarks(QMenu *menu) {
     menu->clear();
     const auto rows = savedBookmarks(engine.settings);
     if (rows.isEmpty()) {
-        auto *empty = menu->addAction(QStringLiteral("No bookmarks yet"));
+        auto *empty = menu->addAction(tr("No bookmarks yet"));
         empty->setEnabled(false);
     }
     for (const auto &value : rows) {
@@ -55,11 +55,11 @@ void Window::fillBookmarks(QMenu *menu) {
                                        QString(row.value(QStringLiteral("name")).toString(id))
                                            .replace(QLatin1Char('&'), QStringLiteral("&&")),
                                        this, [this, id] { navigate(gameWorkshop(id)); });
-        action->setToolTip(QStringLiteral("App ") + id);
+        action->setToolTip(tr("App %1").arg(id));
     }
     menu->addSeparator();
-    menu->addAction(QStringLiteral("Add game…\tCtrl+D"), this, [this] { editBookmark(); });
-    menu->addAction(QStringLiteral("Manage bookmarks…\tCtrl+Shift+O"), this, &Window::browseGame);
+    menu->addAction(tr("Add game…\tCtrl+D"), this, [this] { editBookmark(); });
+    menu->addAction(tr("Manage bookmarks…\tCtrl+Shift+O"), this, &Window::browseGame);
 }
 
 void Window::editBookmark(const QString &existingId) {
@@ -86,8 +86,8 @@ void Window::editBookmark(const QString &existingId) {
     QDialog dialog(this);
     Ui::BookmarkDialog form;
     form.setupUi(&dialog);
-    dialog.setWindowTitle(existingId.isEmpty() ? QStringLiteral("Add game bookmark")
-                                               : QStringLiteral("Edit bookmark"));
+    dialog.setWindowTitle(existingId.isEmpty() ? tr("Add game bookmark")
+                                               : tr("Edit bookmark"));
     auto *idField = form.idField;
     auto *nameField = form.nameField;
     auto *buttons = form.buttons;
@@ -97,8 +97,8 @@ void Window::editBookmark(const QString &existingId) {
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         const QString id = gameId(idField->text());
         if (id.isEmpty()) {
-            QMessageBox::warning(&dialog, QStringLiteral("Game bookmark"),
-                                 QStringLiteral("Enter a Steam App ID or game Workshop link."));
+            QMessageBox::warning(&dialog, tr("Game bookmark"),
+                                 tr("Enter a Steam App ID or game Workshop link."));
             idField->setFocus();
             return;
         }
@@ -107,8 +107,8 @@ void Window::editBookmark(const QString &existingId) {
         for (int n = 0; n < updated.size(); ++n) {
             const QString savedId = updated[n].toObject().value(QStringLiteral("id")).toString();
             if (savedId == id && savedId != existingId) {
-                QMessageBox::information(&dialog, QStringLiteral("Game bookmark"),
-                                         QStringLiteral("This game is already bookmarked."));
+                QMessageBox::information(&dialog, tr("Game bookmark"),
+                                         tr("This game is already bookmarked."));
                 return;
             }
             if (savedId == existingId)
@@ -149,7 +149,7 @@ void Window::browseGame() {
             auto *item = new QListWidgetItem(uiIcon(QStringLiteral("bookmark")),
                                              row.value(QStringLiteral("name")).toString(id), list);
             item->setData(Qt::UserRole, id);
-            item->setToolTip(QStringLiteral("App ") + id);
+            item->setToolTip(tr("App %1").arg(id));
             item->setHidden(!item->text().contains(filter->text(), Qt::CaseInsensitive));
             if (id == current)
                 list->setCurrentItem(item);

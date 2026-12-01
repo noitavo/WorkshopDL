@@ -5,14 +5,16 @@
 struct GameProfile {
     QString id, name, subdir, format, note, activation;
 };
+enum class WorkshopSupport { Unknown, Available, Unavailable };
+
 QList<GameProfile> gameProfiles();
+WorkshopSupport workshopSupport(const QString &id);
 GameProfile profileFor(const QString &id);
-bool hasProfile(const QString &id);
 QString supportLevel(const GameProfile &profile);
 bool saveGameRule(const GameProfile &profile, QString *error = nullptr);
 QString knownGameName(const QString &id);
 QString knownGameImage(const QString &id);
-void rememberGame(const QString &id, const QString &name, const QString &image);
+void rememberGame(const QString &id, const QString &name, const QString &image, WorkshopSupport workshop);
 bool gameRunning(const QString &folder);
 QHash<QString, QString> discoverGames();
 QString gameDestination(const QString &id, const QString &folder);

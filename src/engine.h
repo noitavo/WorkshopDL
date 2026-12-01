@@ -14,7 +14,7 @@ struct WorkshopEntry {
 using WorkshopEntries = QHash<QString, WorkshopEntry>;
 
 struct StoreGame {
-    QString id, name, image;
+    QString id, name;
 };
 
 void applyWorkshopDetails(Item &item, const QJsonObject &details);
@@ -67,7 +67,7 @@ class Engine : public QObject {
     void storageError(const QString &text);
     void itemSaved(const QString &id);
     void historyChanged();
-    void transferStatus(const QString &text);
+    void transferStatus(const QString &text, bool stalled);
     void setupProgress(const QString &text);
     void setupDownloadProgress(qint64 received, qint64 total);
     void setupFinished(const QString &error, bool cancelled);
@@ -134,5 +134,6 @@ class Engine : public QObject {
     void finished(int exitCode, QProcess::ExitStatus status);
     void fail(const QString &error, bool retry = false);
     void finishRun();
+    QString downloadTarget(const Item &item) const;
     void commit();
 };

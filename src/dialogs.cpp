@@ -25,11 +25,11 @@ void Window::accountDialog() {
     };
     connect(mode, &QComboBox::currentIndexChanged, &dialog, toggle);
     toggle();
-    auto *signOut = buttons->addButton(QStringLiteral("Sign out"), QDialogButtonBox::ResetRole);
+    auto *signOut = buttons->addButton(tr("Sign out"), QDialogButtonBox::ResetRole);
     signOut->setEnabled(!engine.username.isEmpty());
     connect(signOut, &QPushButton::clicked, &dialog, [&] {
-        if (QMessageBox::question(&dialog, QStringLiteral("Sign out"),
-                                  QStringLiteral("Forget this account and SteamCMD's saved sign-in?")) !=
+        if (QMessageBox::question(&dialog, tr("Sign out"),
+                                  tr("Forget this account and SteamCMD's saved sign-in?")) !=
             QMessageBox::Yes)
             return;
         engine.signOut();
@@ -43,14 +43,14 @@ void Window::accountDialog() {
             (!QRegularExpression(QStringLiteral("^[A-Za-z0-9_]{1,128}$")).match(name).hasMatch() ||
              pass->text().contains(QRegularExpression(QStringLiteral("[\\r\\n]"))))) {
             QMessageBox::warning(
-                &dialog, QStringLiteral("Account details"),
-                QStringLiteral("Enter a valid Steam account name. Line breaks are not allowed."));
+                &dialog, tr("Account details"),
+                tr("Enter a valid Steam account name. Line breaks are not allowed."));
             return;
         }
         if (mode->currentIndex() == 1 && remember->isChecked() && !pass->text().isEmpty() &&
             !storePassword(name, pass->text())) {
-            QMessageBox::warning(&dialog, QStringLiteral("Password not saved"),
-                                 QStringLiteral("Windows Credential Manager could not save this password."));
+            QMessageBox::warning(&dialog, tr("Password not saved"),
+                                 tr("Windows Credential Manager could not save this password."));
             return;
         }
         if (!remember->isChecked() || mode->currentIndex() == 0 || pass->text().isEmpty())
@@ -69,8 +69,8 @@ void Window::guardDialog(const QString &prompt) {
         return;
     const bool password = prompt == QStringLiteral("Steam password");
     QInputDialog dialog(this);
-    dialog.setWindowTitle(QStringLiteral("SteamCMD sign-in"));
-    dialog.setLabelText(prompt);
+    dialog.setWindowTitle(tr("SteamCMD sign-in"));
+    dialog.setLabelText(password ? tr("Steam password") : tr("Steam Guard code"));
     dialog.setTextEchoMode(password ? QLineEdit::Password : QLineEdit::Normal);
     bool expired = false;
     connect(&engine, &Engine::authExpired, &dialog, [&] {
@@ -101,7 +101,7 @@ void Window::collectionDialog(const QString &id, const QString &title, const QSt
     auto *none = form.none;
     auto *buttons = form.buttons;
     form.heading->setText(title);
-    previewStatus->setText(QStringLiteral("%1 entries. Loading titles…").arg(children.size()));
+    previewStatus->setText(tr("%n item(s). Loading titles…", nullptr, int(children.size())));
     for (const auto &child : children) {
         auto *row = new QListWidgetItem(child, list);
         row->setData(Qt::UserRole, child);
@@ -128,23 +128,23 @@ void Window::collectionDialog(const QString &id, const QString &title, const QSt
                 if (!title.isEmpty()) {
                     const auto app = metadata.value(QStringLiteral("consumer_app_id"));
                     const auto appId = app.isString() ? app.toString() : QString::number(app.toInteger());
-                    row->setText(title + QStringLiteral(" · ") + gameName(appId) +
-                                 (queue.get(itemId)     ? QStringLiteral(" · in queue")
-                                  : library.get(itemId) ? QStringLiteral(" · downloaded")
-                                                        : QString()));
-                    row->setToolTip(QStringLiteral("Item ") + itemId);
+                    const QString game = gameName(appId);
+                    row->setText(queue.get(itemId)     ? tr("%1 · %2 · in queue").arg(title, game)
+                                 : library.get(itemId) ? tr("%1 · %2 · downloaded").arg(title, game)
+                                                       : tr("%1 · %2").arg(title, game));
+                    row->setToolTip(tr("Item %1").arg(itemId));
                 } else if (error.isEmpty()) {
-                    row->setText(itemId + QStringLiteral(" · unavailable"));
+                    row->setText(tr("%1 · unavailable").arg(itemId));
                     row->setCheckState(Qt::Unchecked);
                     row->setFlags(row->flags() & ~Qt::ItemIsEnabled);
                 }
             }
             previewStatus->setText(
                 error.isEmpty()
-                    ? QStringLiteral("%1 entries. Queued and downloaded items start unchecked.").arg(children.size())
-                    : QStringLiteral("Titles unavailable. Select items by ID."));
+                    ? tr("%n item(s). Queued and downloaded items start unchecked.", nullptr, int(children.size()))
+                    : tr("Titles unavailable. Select items by ID."));
         });
-    buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("Add selected"));
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Add selected"));
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     if (dialog.exec() == QDialog::Accepted) {
@@ -169,8 +169,8 @@ void Window::collectionDialog(const QString &id, const QString &title, const QSt
                 downloadWhenReady.append(ids);
             engine.resolve(ids);
         } else
-            QMessageBox::warning(this, QStringLiteral("Queue limit"),
-                                 QStringLiteral("This collection exceeds the 10,000 item queue limit."));
+            QMessageBox::warning(this, tr("Queue limit"),
+                                 tr("This collection exceeds the 10,000 item queue limit."));
     } else {
         queue.removeIds({id});
         downloadWhenReady.removeAll(id);
@@ -194,38 +194,38 @@ void Window::queueMenu(const QPoint &pos, QTableView *view) {
         return;
     QMenu menu(this);
     const QString folder = queueFolder(ids.first());
-    auto *open = menu.addAction(QStringLiteral("Open"), this, [this, folder] { openFolder(folder); });
+    auto *open = menu.addAction(tr("Open"), this, [this, folder] { openFolder(folder); });
     open->setEnabled(!folder.isEmpty());
     menu.setDefaultAction(open);
-    menu.addAction(QStringLiteral("Open Workshop page"), this,
+    menu.addAction(tr("Open Workshop page"), this,
                    [this, ids] { navigate(QUrl(workshopUrl(ids.first()))); });
-    menu.addAction(QStringLiteral("Copy links"), this, [ids] {
+    menu.addAction(tr("Copy links"), this, [ids] {
         QStringList links;
         for (const auto &id : ids)
             links.append(workshopUrl(id));
         QApplication::clipboard()->setText(links.join(QLatin1Char('\n')));
     });
     menu.addSeparator();
-    auto *retry = menu.addAction(QStringLiteral("Queue again"), this, [this, ids] { engine.resolve(ids); });
+    auto *retry = menu.addAction(tr("Queue again"), this, [this, ids] { engine.resolve(ids); });
     retry->setEnabled(!engine.busy && !diskBusy && !engine.resolving);
     auto *dependencies =
-        menu.addAction(QStringLiteral("Required items…"), this, [this, ids] { addDependencies(ids); });
+        menu.addAction(tr("Required items…"), this, [this, ids] { addDependencies(ids); });
     dependencies->setEnabled(!engine.busy && !diskBusy && !engine.resolving);
-    auto *signIn = menu.addAction(QStringLiteral("Sign in…"), this, &Window::accountDialog);
+    auto *signIn = menu.addAction(tr("Sign in…"), this, &Window::accountDialog);
     signIn->setEnabled(!engine.busy && !diskBusy);
-    menu.addAction(QStringLiteral("View log…"), this, &Window::showLog);
-    auto *app = menu.addAction(QStringLiteral("Set game App ID…"), this, [this, ids] {
+    menu.addAction(tr("View log…"), this, &Window::showLog);
+    auto *app = menu.addAction(tr("Set game App ID…"), this, [this, ids] {
         bool ok;
         const QString id =
-            QInputDialog::getText(this, QStringLiteral("Game App ID"),
-                                  QStringLiteral("Steam game App ID (not the Workshop item ID)"),
+            QInputDialog::getText(this, tr("Game App ID"),
+                                  tr("Steam game App ID (not the Workshop item ID)"),
                                   QLineEdit::Normal, {}, &ok)
                 .trimmed();
         if (!ok)
             return;
         if (!validId(id)) {
-            QMessageBox::warning(this, QStringLiteral("Invalid ID"),
-                                 QStringLiteral("Enter a positive Steam App ID."));
+            QMessageBox::warning(this, tr("Invalid ID"),
+                                 tr("Enter a positive Steam App ID."));
             return;
         }
         for (const auto &itemId : ids)
@@ -240,7 +240,7 @@ void Window::queueMenu(const QPoint &pos, QTableView *view) {
         engine.persist();
     });
     app->setEnabled(!engine.busy && engine.resolving == 0);
-    auto *remove = menu.addAction(QStringLiteral("Remove from queue"), this, [this, view] { removeQueue(view); });
+    auto *remove = menu.addAction(tr("Remove from queue"), this, [this, view] { removeQueue(view); });
     remove->setEnabled(!diskBusy && !engine.resolving);
     menu.exec(view->viewport()->mapToGlobal(pos));
 }
@@ -249,13 +249,13 @@ void Window::closeEvent(QCloseEvent *event) {
         event->ignore();
         if (closeRequested)
             return;
-        if (QMessageBox::question(this, QStringLiteral("Operation in progress"),
-                                  QStringLiteral("Stop the current download and close WorkshopDL++? File "
+        if (QMessageBox::question(this, tr("Operation in progress"),
+                                  tr("Stop the current download and close WorkshopDL++? File "
                                                  "operations finish first.")) != QMessageBox::Yes)
             return;
         closeRequested = true;
         downloadWhenReady.clear();
-        activity->setText(QStringLiteral("Closing after the current operation stops…"));
+        activity->setText(tr("Closing after the current operation stops…"));
         if (engine.busy)
             engine.cancel();
         return;
