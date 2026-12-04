@@ -1,5 +1,7 @@
 # WorkshopDL++
 
+**English** | [简体中文](README.zh-CN.md)
+
 The Ultimate Steam Workshop downloader.
 
 **Download:** [Latest release](https://github.com/noitavo/workshopdl/releases/latest) (Windows 10/11 x64)
