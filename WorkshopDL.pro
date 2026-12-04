@@ -1,6 +1,6 @@
 TEMPLATE = app
 TARGET = WorkshopDL
-VERSION = 1.1.0
+VERSION = 1.2.0
 QMAKE_TARGET_PRODUCT = WorkshopDL++
 QMAKE_TARGET_DESCRIPTION = Steam Workshop downloader
 QMAKE_TARGET_COMPANY = noitavo
